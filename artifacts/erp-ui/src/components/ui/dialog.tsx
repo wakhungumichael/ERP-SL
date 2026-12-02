@@ -2,7 +2,10 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { ERPListingScope } from "@/components/erp/listing/listing-scope";
-import { usePageFlow } from "@/components/erp/workspace/page-flow";
+import {
+  usePageFlow,
+  WorkspacePageNavigationTarget,
+} from "@/components/erp/workspace/page-flow";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { cn } from "@/lib/utils";
 import { X } from "lucide-react";
@@ -12,11 +15,13 @@ type DialogContextValue = {
   page: boolean;
   id: string;
   setOpen: (value: boolean) => void;
+  dirtyTracking: "automatic" | "caller";
 };
 const DialogContext = React.createContext<DialogContextValue | null>(null);
 export const useDialogPresentation = () => React.useContext(DialogContext);
 function Dialog({
   presentation,
+  dirtyTracking = "automatic",
   children,
   open: controlledOpen,
   defaultOpen = false,
@@ -24,6 +29,8 @@ function Dialog({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root> & {
   presentation?: "page" | "modal";
+  /** Caller tracking preserves an existing form's validation/leave confirmation. */
+  dirtyTracking?: "automatic" | "caller";
 }) {
   const flow = usePageFlow();
   const id = React.useId();
@@ -38,11 +45,13 @@ function Dialog({
     [controlledOpen, onOpenChange],
   );
   return (
-    <DialogContext.Provider value={{ open, page, id, setOpen }}>
+    <DialogContext.Provider value={{ open, page, id, setOpen, dirtyTracking }}>
       <DialogPrimitive.Root
         {...props}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(value) =>
+          page && !value ? flow?.close(id) : setOpen(value)
+        }
         modal={page ? false : props.modal}
       >
         {children}
@@ -93,6 +102,11 @@ const PageDialogContent = React.forwardRef<
     const dialog = useDialogPresentation()!;
     const flow = usePageFlow()!;
     const [node] = React.useState(() => document.createElement("div"));
+    const launcher = React.useRef<HTMLElement | null>(null);
+    React.useLayoutEffect(() => {
+      if (dialog.open)
+        launcher.current = document.activeElement as HTMLElement | null;
+    }, [dialog.open]);
     const close = React.useRef(dialog.setOpen);
     close.current = dialog.setOpen;
     const title = pageTitle(children) || "Record details";
@@ -111,14 +125,28 @@ const PageDialogContent = React.forwardRef<
       [dialog.id, flow.remove],
     );
     React.useEffect(() => {
-      if (dialog.open)
-        requestAnimationFrame(() =>
-          node
-            .querySelector<HTMLElement>(
-              "input:not([type=hidden]), textarea, select, button",
-            )
-            ?.focus(),
-        );
+      if (dialog.open) {
+        const returnFocus = launcher.current;
+        requestAnimationFrame(() => {
+          const target =
+            node.querySelector<HTMLElement>(
+              "input:not([type=hidden]):not(:disabled), textarea:not(:disabled)",
+            ) ||
+            node.querySelector<HTMLElement>(
+              "select:not(:disabled), button:not([data-workspace-history-action]):not(:disabled)",
+            ) ||
+            node.querySelector<HTMLElement>("[data-workspace-record-page]");
+          target?.focus({ preventScroll: true });
+        });
+        return () => {
+          requestAnimationFrame(
+            () =>
+              returnFocus?.isConnected &&
+              returnFocus.focus({ preventScroll: true }),
+          );
+        };
+      }
+      return undefined;
     }, [dialog.open, node]);
     const recordChanged = (target: EventTarget) => {
       const element = target as HTMLElement;
@@ -139,6 +167,7 @@ const PageDialogContent = React.forwardRef<
         {...props}
         ref={ref}
         role="region"
+        tabIndex={props.tabIndex ?? -1}
         aria-label={title}
         data-workspace-record-page
         className={cn(
@@ -157,11 +186,19 @@ const PageDialogContent = React.forwardRef<
         // Bubble after field handlers; capture updates can reset controlled inputs.
         onChange={(event) => {
           props.onChange?.(event);
-          if (recordChanged(event.target)) flow.change(dialog.id);
+          if (
+            dialog.dirtyTracking === "automatic" &&
+            recordChanged(event.target)
+          )
+            flow.change(dialog.id);
         }}
         onInput={(event) => {
           props.onInput?.(event);
-          if (recordChanged(event.target)) flow.change(dialog.id);
+          if (
+            dialog.dirtyTracking === "automatic" &&
+            recordChanged(event.target)
+          )
+            flow.change(dialog.id);
         }}
         onKeyDown={(event) => {
           props.onKeyDown?.(event);
@@ -172,14 +209,6 @@ const PageDialogContent = React.forwardRef<
         }}
       >
         <ERPListingScope>{children}</ERPListingScope>
-        <button
-          type="button"
-          onClick={() => flow.close(dialog.id)}
-          className="absolute right-4 top-4 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-          aria-label="Close this page"
-        >
-          <X className="h-4 w-4" />
-        </button>
       </div>,
       node,
     );
@@ -272,16 +301,39 @@ DialogFooter.displayName = "DialogFooter";
 const DialogTitle = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Title>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>
->(({ className, ...props }, ref) => (
-  <DialogPrimitive.Title
-    ref={ref}
-    className={cn(
-      "text-lg font-semibold leading-none tracking-tight",
-      className,
-    )}
-    {...props}
-  />
-));
+>(({ className, children, asChild, ...props }, ref) => {
+  const presentation = useDialogPresentation();
+  const title = presentation?.page ? (
+    <DialogPrimitive.Title
+      ref={ref}
+      asChild
+      className={cn("text-2xl font-semibold tracking-tight", className)}
+      {...props}
+    >
+      <h1>{children}</h1>
+    </DialogPrimitive.Title>
+  ) : (
+    <DialogPrimitive.Title
+      ref={ref}
+      asChild={asChild}
+      className={cn(
+        "text-lg font-semibold leading-none tracking-tight",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </DialogPrimitive.Title>
+  );
+  return presentation?.page ? (
+    <div className="erp-page-title">
+      <WorkspacePageNavigationTarget pageId={presentation.id} />
+      {title}
+    </div>
+  ) : (
+    title
+  );
+});
 DialogTitle.displayName = DialogPrimitive.Title.displayName;
 
 const DialogDescription = React.forwardRef<

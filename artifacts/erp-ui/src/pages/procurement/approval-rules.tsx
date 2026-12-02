@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPListingScope, ERPListingActions, ERPExistingPagination, ERPPageSizeControl, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useMemo, useState } from "react";
@@ -234,9 +235,9 @@ export default function ProcurementApprovalRules() {
     <div className="space-y-6 p-6">
       <div className="flex items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">
+          <ERPPageTitle className="text-3xl font-semibold tracking-tight">
             Approval routing
-          </h1>
+          </ERPPageTitle>
 <ERPToolbarDock />
           <p className="mt-1 text-sm text-muted-foreground">
             Decide who approves spending by amount band and, if needed, by cost

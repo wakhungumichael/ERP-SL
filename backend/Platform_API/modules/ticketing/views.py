@@ -65,6 +65,7 @@ def _default_channel_settings(tenant):
         "whatsapp": {
             "enabled": False,
             "provider": "meta_cloud_api",
+            "app_secret": "",
             "verify_token": "",
             "phone_number_id": "",
             "access_token": "",
@@ -1205,6 +1206,14 @@ class TicketingInboundWhatsAppAPIView(APIView):
         settings_map = _merged_channel_settings(config.tenant)["whatsapp"]
         if not settings_map.get("enabled"):
             return Response({"error": "WhatsApp intake is not enabled."}, status=status.HTTP_403_FORBIDDEN)
+
+        # The GET verification token only validates webhook registration. Every
+        # POST must independently authenticate the exact bytes sent by Meta.
+        app_secret = str(settings_map.get("app_secret") or "")
+        signature = request.headers.get("X-Hub-Signature-256", "")
+        expected = 'sha256=' + hmac.new(app_secret.encode('utf-8'), request.body, hashlib.sha256).hexdigest()
+        if not app_secret or not hmac.compare_digest(signature, expected):
+            return Response({"error": "Invalid WhatsApp webhook signature."}, status=status.HTTP_403_FORBIDDEN)
 
         payload = request.data or {}
         messages = []

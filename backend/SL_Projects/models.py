@@ -290,6 +290,7 @@ class TaskComment(AuditMetadataMixin, models.Model):
 
 
 class TaskAttachment(AuditMetadataMixin, models.Model):
+    repository_document = models.ForeignKey("SL_Records.Document", on_delete=models.PROTECT, null=True, blank=True, related_name="legacy_task_attachments")
     task = models.ForeignKey(ProjectTask, on_delete=models.CASCADE, related_name="attachments")
     uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="project_task_attachments")
     file = models.FileField(upload_to="projects/tasks/%Y/%m/")
@@ -302,6 +303,7 @@ class TaskAttachment(AuditMetadataMixin, models.Model):
 
 class ProjectDocument(AuditMetadataMixin, models.Model):
     """A document owned by the project itself, rather than a single task."""
+    repository_document = models.ForeignKey("SL_Records.Document", on_delete=models.PROTECT, null=True, blank=True, related_name="legacy_project_documents")
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="documents")
     uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="project_documents")
     file = models.FileField(upload_to="projects/documents/%Y/%m/")

@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPListingScope, ERPListingActions, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 import type { IntakeForm } from "@/components/ticketing/form-schema";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
@@ -402,9 +403,9 @@ export default function TicketingQueue() {
     <div className="space-y-6 p-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">
+          <ERPPageTitle className="text-3xl font-semibold tracking-tight">
             Support Tickets
-          </h1>
+          </ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Manage requests, reply to customers, and track linked project tasks.
           </p>

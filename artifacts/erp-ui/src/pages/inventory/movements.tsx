@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import { ERPListingScope, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
@@ -102,7 +103,7 @@ export default function InventoryMovementsPage() {
   return <ERPListingScope>{(
     <div className="space-y-6 p-6">
       <div className="border-b pb-4">
-        <h1 className="text-3xl font-bold tracking-tight">Stock Movements</h1>
+        <ERPPageTitle className="text-3xl font-bold tracking-tight">Stock Movements</ERPPageTitle>
 <ERPToolbarDock />
         <p className="mt-1 text-sm text-muted-foreground">
           Review stock receipts, reservations, issues, releases, and adjustments from one movement history page.

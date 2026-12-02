@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import { ERPListingScope, ERPListingActions, ERPExistingPagination, ERPPageSizeControl, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
@@ -135,7 +136,7 @@ export default function CustomersPage() {
     <div className="space-y-6 p-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">Customers</h1>
+          <ERPPageTitle className="text-2xl font-semibold">Customers</ERPPageTitle>
           <p className="text-sm text-muted-foreground mt-1">
             Manage shared customer records used across CRM, sales, invoices, and operations.
           </p>

@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "modules": {
+    "platform-core": {
+      "app": "Platform_Core",
+      "requires": [],
+      "ui_prefixes": ["/platform", "/workflows"],
+      "api_prefix": "platform",
+      "api_module": "platform"
+    },
+    "records": {
+      "app": "SL_Records",
+      "requires": ["platform-core"],
+      "ui_prefixes": ["/records"],
+      "api_prefix": "records",
+      "api_module": "records"
+    },
+    "weighbridge": {
+      "app": "SL_Weighbridge",
+      "requires": ["platform-core", "sales"],
+      "ui_prefixes": ["/weighbridge"],
+      "api_prefix": "commercial-weighbridge",
+      "api_module": "weighbridge"
+    },
+    "sales": {
+      "app": "SL_Sales",
+      "requires": ["platform-core"],
+      "ui_prefixes": ["/sales"],
+      "api_prefix": "sales",
+      "api_module": "sales"
+    },
+    "crm": {
+      "app": "SL_CRM",
+      "requires": ["platform-core", "sales"],
+      "ui_prefixes": ["/crm"],
+      "api_prefix": "crm",
+      "api_module": "crm"
+    },
+    "hr-payroll": {
+      "app": "SL_HR",
+      "requires": ["platform-core"],
+      "ui_prefixes": ["/hr"],
+      "api_prefix": "hr",
+      "api_module": "hr"
+    },
+    "procurement": {
+      "app": "SL_Procurement",
+      "requires": ["platform-core", "inventory", "budgeting"],
+      "ui_prefixes": ["/procurement", "/purchases"],
+      "api_prefix": "procurement",
+      "api_module": "procurement"
+    },
+    "inventory": {
+      "app": "SL_Inventory",
+      "requires": ["platform-core", "sales"],
+      "ui_prefixes": ["/inventory"],
+      "api_prefix": "inventory",
+      "api_module": "inventory"
+    },
+    "budgeting": {
+      "app": "SL_Budgeting",
+      "requires": ["platform-core"],
+      "ui_prefixes": ["/budgeting"],
+      "api_prefix": "budgeting",
+      "api_module": "budgeting"
+    },
+    "ticketing": {
+      "app": "SL_Ticketing",
+      "requires": ["platform-core", "crm"],
+      "ui_prefixes": ["/ticketing"],
+      "api_prefix": "ticketing",
+      "api_module": "ticketing"
+    },
+    "projects-tasks": {
+      "app": "SL_Projects",
+      "requires": ["platform-core", "records", "ticketing"],
+      "ui_prefixes": ["/projects", "/services"],
+      "api_prefix": "projects",
+      "api_module": "projects"
+    }
+  },
+  "profiles": {
+    "erp": {
+      "name": "SL ERP",
+      "modules": [
+        "platform-core",
+        "weighbridge",
+        "sales",
+        "crm",
+        "hr-payroll",
+        "procurement",
+        "inventory",
+        "budgeting",
+        "ticketing",
+        "projects-tasks",
+        "records"
+      ],
+      "migration_family": "erp"
+    },
+    "edrms": {
+      "name": "SL EDRMS",
+      "modules": ["platform-core", "records"],
+      "migration_family": "edrms"
+    }
+  }
+}

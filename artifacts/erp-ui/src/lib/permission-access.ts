@@ -45,6 +45,9 @@ const PATH_PERMISSION_RULES: Array<{ prefix: string; permissions: string[]; exac
   { prefix: '/ticketing/queue', permissions: ['SL_Ticketing.*_ticket'] },
   { prefix: '/ticketing/overview', permissions: ['Platform_Core.can_view_ticketing_overview'] },
 
+  { prefix: '/records/configuration', permissions: ['SL_Records.manage_record_configuration'] },
+  { prefix: '/records/capture', permissions: ['SL_Records.manage_record_configuration'] },
+  { prefix: '/records', permissions: ['SL_Records.view_document'] },
   { prefix: '/projects/settings', permissions: ['SL_Projects.change_projectmodulesettings'] },
   { prefix: '/projects/overview', permissions: ['SL_Projects.view_project_dashboard'] },
   { prefix: '/projects/team-tasks', permissions: ['SL_Projects.view_all_projecttask'] },
@@ -86,7 +89,7 @@ const PATH_PERMISSION_RULES: Array<{ prefix: string; permissions: string[]; exac
   { prefix: '/workflows/approvals', permissions: ['Platform_Core.approve_workflow'] },
   { prefix: '/manufacturing/overview', permissions: ['Platform_Core.can_view_manufacturing_overview'] },
   { prefix: '/retail/overview', permissions: ['Platform_Core.can_view_retail_overview'] },
-  { prefix: '/services/overview', permissions: ['Platform_Core.can_view_services_overview'] },
+  { prefix: '/services/overview', permissions: ['SL_Projects.view_project_dashboard'] },
 ].sort((a, b) => b.prefix.length - a.prefix.length);
 
 function pathMatches(path: string, prefix: string, exact = false) {

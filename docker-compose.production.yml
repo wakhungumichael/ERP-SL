@@ -40,6 +40,7 @@ services:
     volumes:
       - static_data:/app/backend/staticfiles
       - media_data:/app/backend/media
+      - records_data:/app/backend/private_records
 
   celery-worker:
     build:
@@ -47,6 +48,8 @@ services:
       dockerfile: deployment/docker/backend.Dockerfile
     restart: unless-stopped
     command: ["/app/deployment/docker/run-celery-worker.sh"]
+    volumes:
+      - records_data:/app/backend/private_records
     env_file:
       - .env.production
     environment:
@@ -99,3 +102,4 @@ volumes:
   redis_data:
   static_data:
   media_data:
+  records_data:

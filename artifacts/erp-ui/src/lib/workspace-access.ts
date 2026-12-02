@@ -69,6 +69,7 @@ const ROUTE_ACCESS_RULES: RouteAccessRule[] = [
   { pathPrefix: '/workflows/approvals', roles: ERP_USERS },
 
   { pathPrefix: '/projects', modules: ['projects-tasks'], roles: ERP_USERS },
+  { pathPrefix: '/records', modules: ['records'], roles: ERP_USERS },
   { pathPrefix: '/hr', modules: ['hr', 'hr-payroll', 'hcm'], roles: ERP_USERS },
   { pathPrefix: '/hr/staff', modules: ['hr', 'hr-payroll', 'hcm'], roles: ADMIN_UP },
 
@@ -80,7 +81,7 @@ const ROUTE_ACCESS_RULES: RouteAccessRule[] = [
 
   { pathPrefix: '/manufacturing', modules: ['manufacturing', 'manufacturing-pack'], roles: ERP_USERS },
   { pathPrefix: '/retail', modules: ['retail', 'retail-pack', 'commerce'], roles: ERP_USERS },
-  { pathPrefix: '/services', modules: ['services', 'services-pack', 'projects'], roles: ERP_USERS },
+  { pathPrefix: '/services', modules: ['projects-tasks'], roles: ERP_USERS },
 
   { pathPrefix: '/platform/organization-structure', roles: ERP_USERS },
   { pathPrefix: '/platform/company-settings', roles: ADMIN_UP },
@@ -98,6 +99,8 @@ const ROUTE_ACCESS_RULES: RouteAccessRule[] = [
   { pathPrefix: '/platform/plans', roles: SUPERADMIN_ONLY },
   { pathPrefix: '/platform/subscriptions', roles: SUPERADMIN_ONLY },
   { pathPrefix: '/platform/licenses', roles: SUPERADMIN_ONLY },
+  { pathPrefix: '/platform/products', roles: SUPERADMIN_ONLY },
+  { pathPrefix: '/platform/system-updates', roles: ADMIN_UP },
   { pathPrefix: '/platform/integrations', roles: SUPERADMIN_ONLY },
 ].sort((a, b) => b.pathPrefix.length - a.pathPrefix.length);
 

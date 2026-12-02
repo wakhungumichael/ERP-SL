@@ -11,6 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 export type TableController = {
+  server?: boolean;
   id: string;
   columns: string[];
   hiddenColumns: number[];

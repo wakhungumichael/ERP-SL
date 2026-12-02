@@ -1,6 +1,19 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
+import { useWorkspaceTab } from "@/context/workspace-context";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
-import { useState } from "react";
-import { Bell, Check, Clock3, Eye, ExternalLink, Paperclip, RotateCcw, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { PDFPreviewDialog } from "@/components/documents/pdf-preview-dialog";
+import { downloadRecord, Pick } from "@/pages/records/shared";
+import {
+  Bell,
+  Check,
+  Clock3,
+  Eye,
+  ExternalLink,
+  Paperclip,
+  RotateCcw,
+  X,
+} from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "wouter";
 import { useAuth } from "@/context/use-auth";
@@ -16,6 +29,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -69,30 +83,40 @@ function displayWorkflowRole(role?: string | null) {
 }
 
 export default function WorkflowApprovals() {
+  const isActive = useWorkspaceTab()?.active !== false;
   const { token } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const routeSearch = useSearch();
   const [tab, setTab] = useState<QueueTab>(() => {
-    const initial = new URLSearchParams(routeSearch).get('tab');
-    return initial && initial in tabCopy ? initial as QueueTab : 'requests';
+    const initial = new URLSearchParams(routeSearch).get("tab");
+    return initial && initial in tabCopy ? (initial as QueueTab) : "requests";
   });
   const [acting, setActing] = useState<number | null>(null);
   const [reviewing, setReviewing] = useState<any>(null);
   const [reviewTab, setReviewTab] = useState("summary");
   const [reviewComment, setReviewComment] = useState("");
+  const [deferReason, setDeferReason] = useState("");
+  const [delegateUser, setDelegateUser] = useState("");
+  const [delegateSearch, setDelegateSearch] = useState("");
+  const [preview, setPreview] = useState<{ name: string; url: string } | null>(
+    null,
+  );
+  const requestedItem = new URLSearchParams(routeSearch).get("item");
+  const openedItem = useRef<string | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const config = tabCopy[tab];
   const queue = useQuery({
-    queryKey: ["workflow-approvals", tab, page, pageSize, token],
-    enabled: !!token && tab !== "notifications",
+    queryKey: ["workflow-approvals", tab, page, pageSize, token, requestedItem],
+    enabled: !!token && isActive && tab !== "notifications",
     queryFn: async () => {
       const params = new URLSearchParams({
-        status: config.status || "pending",
+        status: requestedItem ? "all" : config.status || "pending",
         scope: config.scope || "assigned",
         page: String(page),
         page_size: String(pageSize),
+        ...(requestedItem ? { item: requestedItem } : {}),
       });
       const response = await fetch(`/api/platform/workflows/inbox/?${params}`, {
         headers: { Authorization: `Token ${token}` },
@@ -108,11 +132,14 @@ export default function WorkflowApprovals() {
   });
   const notifications = useQuery({
     queryKey: ["workflow-notifications", page, pageSize, token],
-    enabled: !!token,
+    enabled: !!token && isActive,
     queryFn: async () => {
-      const response = await fetch(`/api/platform/notifications/?page=${page}&page_size=${pageSize}`, {
-        headers: { Authorization: `Token ${token}` },
-      });
+      const response = await fetch(
+        `/api/platform/notifications/?page=${page}&page_size=${pageSize}`,
+        {
+          headers: { Authorization: `Token ${token}` },
+        },
+      );
       if (!response.ok)
         throw await apiErrorFromResponse(
           response,
@@ -124,7 +151,7 @@ export default function WorkflowApprovals() {
   });
   const subject = useQuery({
     queryKey: ["workflow-subject", reviewing?.id, token],
-    enabled: !!token && !!reviewing?.id,
+    enabled: !!token && isActive && !!reviewing?.id,
     queryFn: async () => {
       const response = await fetch(
         `/api/platform/workflows/inbox/${reviewing.id}/subject/`,
@@ -144,9 +171,31 @@ export default function WorkflowApprovals() {
       tab !== "history" ||
       ["approved", "rejected", "completed"].includes(item.status),
   );
+  useEffect(() => {
+    if (
+      isActive &&
+      requestedItem &&
+      openedItem.current !== requestedItem &&
+      items.length
+    ) {
+      setReviewing(items[0]);
+      setReviewTab("summary");
+      setReviewComment("");
+      setDeferReason("");
+      openedItem.current = requestedItem;
+    }
+  }, [requestedItem, items, isActive]);
   const notificationItems = notifications.data?.results ?? [];
-  const queuePagination = queue.data?.pagination ?? { page, total_pages: 1, total_count: items.length };
-  const notificationPagination = notifications.data?.pagination ?? { page, total_pages: 1, total_count: notificationItems.length };
+  const queuePagination = queue.data?.pagination ?? {
+    page,
+    total_pages: 1,
+    total_count: items.length,
+  };
+  const notificationPagination = notifications.data?.pagination ?? {
+    page,
+    total_pages: 1,
+    total_count: notificationItems.length,
+  };
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["workflow-approvals"] });
     queryClient.invalidateQueries({ queryKey: ["workflow-notifications"] });
@@ -155,13 +204,11 @@ export default function WorkflowApprovals() {
   };
   const act = async (
     id: number,
-    decision: "approve" | "reject" | "defer" | "resume" | "comment",
+    decision:
+      "approve" | "reject" | "defer" | "resume" | "comment" | "delegate",
   ) => {
-    const reason =
-      decision === "defer"
-        ? window.prompt("Add a short reason for deferring this request.")
-        : "";
-    if (decision === "defer" && reason === null) return;
+    const reason = decision === "defer" ? deferReason.trim() : "";
+    if (decision === "defer" && !reason) return;
     setActing(id);
     try {
       const response = await fetch(
@@ -172,7 +219,12 @@ export default function WorkflowApprovals() {
             Authorization: `Token ${token}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ decision, reason, comment: reviewComment }),
+          body: JSON.stringify({
+            decision,
+            reason,
+            comment: reviewComment,
+            user_id: decision === "delegate" ? Number(delegateUser) : undefined,
+          }),
         },
       );
       if (!response.ok)
@@ -183,8 +235,10 @@ export default function WorkflowApprovals() {
       const body = await response.json();
       toast({ title: body?.message || "Workflow updated" });
       setReviewComment("");
+      setDeferReason("");
       if (decision !== "comment") setReviewing(null);
       refresh();
+      queryClient.invalidateQueries({ queryKey: ["records"] });
     } catch (error) {
       toast({
         title: "Workflow action failed",
@@ -238,16 +292,22 @@ export default function WorkflowApprovals() {
           <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-primary">
             <Bell className="h-4 w-4" /> Workflow runtime
           </div>
-          <h1 className="text-3xl font-semibold tracking-tight">
+          <ERPPageTitle className="text-3xl font-semibold tracking-tight">
             Workflow Requests
-          </h1>
+          </ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Review records assigned to your currently selected workflow role.
             Source-module list filters do not restrict this approval queue.
           </p>
         </div>
       </div>
-      <Tabs value={tab} onValueChange={(value) => { setTab(value as QueueTab); setPage(1); }}>
+      <Tabs
+        value={tab}
+        onValueChange={(value) => {
+          setTab(value as QueueTab);
+          setPage(1);
+        }}
+      >
         <TabsList className="h-auto flex-wrap justify-start gap-1 bg-muted/60 p-1">
           {(Object.keys(tabCopy) as QueueTab[]).map((value) => (
             <TabsTrigger key={value} value={value}>
@@ -261,75 +321,83 @@ export default function WorkflowApprovals() {
       </Tabs>
       {tab === "notifications" ? (
         <>
-        <Card>
-          <CardHeader className="flex-row items-center justify-between">
-            <div>
-              <CardTitle>System notifications</CardTitle>
-              <CardDescription>
-                Workflow assignments, decisions, and follow-up reminders.
-              </CardDescription>
-            </div>
-            {notifications.data?.unread_count ? (
-              <Button variant="outline" size="sm" onClick={() => markRead()}>
-                Mark all read
-              </Button>
-            ) : null}
-          </CardHeader>
-          <CardContent className="p-0">
-            {notifications.isLoading ? (
-              <div className="p-8 text-sm text-muted-foreground">
-                Loading notifications...
+          <Card>
+            <CardHeader className="flex-row items-center justify-between">
+              <div>
+                <CardTitle>System notifications</CardTitle>
+                <CardDescription>
+                  Workflow assignments, decisions, and follow-up reminders.
+                </CardDescription>
               </div>
-            ) : notificationItems.length === 0 ? (
-              <div className="p-10 text-center text-sm text-muted-foreground">
-                {config.empty}
-              </div>
-            ) : (
-              <div className="divide-y">
-                {notificationItems.map((notice: any, index: number) => (
-                  <div
-                    key={notice.id}
-                    className={`flex gap-3 p-5 ${notice.is_read ? "" : "bg-primary/5"}`}
-                  >
-                    <Bell className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-semibold tabular-nums text-muted-foreground">#{(page - 1) * pageSize + index + 1}</span>
-                        <p className="font-medium">{notice.title}</p>
-                        {!notice.is_read && <Badge>New</Badge>}
+              {notifications.data?.unread_count ? (
+                <Button variant="outline" size="sm" onClick={() => markRead()}>
+                  Mark all read
+                </Button>
+              ) : null}
+            </CardHeader>
+            <CardContent className="p-0">
+              {notifications.isLoading ? (
+                <div className="p-8 text-sm text-muted-foreground">
+                  Loading notifications...
+                </div>
+              ) : notificationItems.length === 0 ? (
+                <div className="p-10 text-center text-sm text-muted-foreground">
+                  {config.empty}
+                </div>
+              ) : (
+                <div className="divide-y">
+                  {notificationItems.map((notice: any, index: number) => (
+                    <div
+                      key={notice.id}
+                      className={`flex gap-3 p-5 ${notice.is_read ? "" : "bg-primary/5"}`}
+                    >
+                      <Bell className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-semibold tabular-nums text-muted-foreground">
+                            #{(page - 1) * pageSize + index + 1}
+                          </span>
+                          <p className="font-medium">{notice.title}</p>
+                          {!notice.is_read && <Badge>New</Badge>}
+                        </div>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {notice.message}
+                        </p>
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          {new Date(notice.created_at).toLocaleString()}
+                        </p>
                       </div>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {notice.message}
-                      </p>
-                      <p className="mt-2 text-xs text-muted-foreground">
-                        {new Date(notice.created_at).toLocaleString()}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 gap-2">
-                      {notice.route_path && (
-                        <Link href={notice.route_path}>
-                          <Button size="sm" variant="outline">
-                            Open
+                      <div className="flex shrink-0 gap-2">
+                        {notice.route_path && (
+                          <Link href={notice.route_path}>
+                            <Button size="sm" variant="outline">
+                              Open
+                            </Button>
+                          </Link>
+                        )}
+                        {!notice.is_read && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => markRead(notice.id)}
+                          >
+                            Read
                           </Button>
-                        </Link>
-                      )}
-                      {!notice.is_read && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => markRead(notice.id)}
-                        >
-                          Read
-                        </Button>
-                      )}
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-        <ListingPagination page={notificationPagination.page} pageSize={pageSize} totalCount={notificationPagination.total_count} onPage={setPage} onPageSize={setPageSize} />
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+          <ListingPagination
+            page={notificationPagination.page}
+            pageSize={pageSize}
+            totalCount={notificationPagination.total_count}
+            onPage={setPage}
+            onPageSize={setPageSize}
+          />
         </>
       ) : (
         <>
@@ -337,7 +405,9 @@ export default function WorkflowApprovals() {
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>Records shown</CardDescription>
-                <CardTitle className="text-3xl">{queuePagination.total_count}</CardTitle>
+                <CardTitle className="text-3xl">
+                  {queuePagination.total_count}
+                </CardTitle>
               </CardHeader>
             </Card>
             <Card>
@@ -374,7 +444,9 @@ export default function WorkflowApprovals() {
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-semibold tabular-nums text-muted-foreground">#{(page - 1) * pageSize + index + 1}</span>
+                          <span className="text-xs font-semibold tabular-nums text-muted-foreground">
+                            #{(page - 1) * pageSize + index + 1}
+                          </span>
                           <h2 className="font-semibold">{item.title}</h2>
                           <Badge variant="outline">
                             {item.reference || item.entity_type}
@@ -410,6 +482,7 @@ export default function WorkflowApprovals() {
                             setReviewing(item);
                             setReviewTab("summary");
                             setReviewComment("");
+                            setDeferReason("");
                           }}
                         >
                           <Eye className="mr-1 h-3.5 w-3.5" />
@@ -422,14 +495,40 @@ export default function WorkflowApprovals() {
               )}
             </CardContent>
           </Card>
-          <ListingPagination page={queuePagination.page} pageSize={pageSize} totalCount={queuePagination.total_count} onPage={setPage} onPageSize={setPageSize} />
+          <ListingPagination
+            page={queuePagination.page}
+            pageSize={pageSize}
+            totalCount={queuePagination.total_count}
+            onPage={setPage}
+            onPageSize={setPageSize}
+          />
         </>
       )}
+      <PDFPreviewDialog
+        title={preview?.name || "Review evidence"}
+        url={preview?.url || ""}
+        token={token}
+        open={!!preview && isActive}
+        onOpenChange={(open) => {
+          if (!open) setPreview(null);
+        }}
+        onDownload={() => {
+          if (preview)
+            void downloadRecord(token, preview.url, preview.name).catch(
+              (error) =>
+                toast({
+                  title: "Download failed",
+                  description: error.message,
+                  variant: "destructive",
+                }),
+            );
+        }}
+      />
       <Dialog
-        open={!!reviewing}
+        open={!!reviewing && isActive}
         onOpenChange={(open) => !open && setReviewing(null)}
       >
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-h-[90dvh] max-w-4xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {reviewing?.reference || reviewing?.title || "Workflow request"}
@@ -438,6 +537,21 @@ export default function WorkflowApprovals() {
           <p className="text-sm text-muted-foreground">
             {reviewing?.detail || "No additional details supplied."}
           </p>
+          {subject.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              {subject.error.message}{" "}
+              <Button variant="outline" onClick={() => subject.refetch()}>
+                Retry review details
+              </Button>
+            </p>
+          )}
+          {subject.data?.records_review && (
+            <p className="text-sm" role="status">
+              Approvals recorded: {subject.data.records_review.votes} /{" "}
+              {subject.data.records_review.required}. Decisions apply to the
+              version shown below.
+            </p>
+          )}
           <Tabs value={reviewTab} onValueChange={setReviewTab}>
             <TabsList className="grid w-full grid-cols-3">
               <TabsTrigger value="summary">Summary</TabsTrigger>
@@ -493,13 +607,72 @@ export default function WorkflowApprovals() {
                 )}
                 {subjectAttachments.length ? (
                   <div className="rounded-lg border border-primary/20 bg-primary/5 p-3">
-                    <div className="flex items-center gap-2 text-sm font-medium"><Paperclip className="h-4 w-4 text-primary" /> Evidence attachments</div>
+                    <div className="flex items-center gap-2 text-sm font-medium">
+                      <Paperclip className="h-4 w-4 text-primary" /> Evidence
+                      attachments
+                    </div>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      {subjectAttachments.map((attachment: any, index: number) => (
-                        <a key={`${attachment.url}-${index}`} href={attachment.url} target="_blank" rel="noreferrer">
-                          <Button type="button" size="sm" variant="outline"><ExternalLink className="mr-1 h-3.5 w-3.5" />{attachment.name || attachment.label || 'View evidence'}</Button>
-                        </a>
-                      ))}
+                      {subjectAttachments.map(
+                        (attachment: any, index: number) =>
+                          attachment.authenticated ? (
+                            <div
+                              key={`${attachment.url}-${index}`}
+                              className="flex flex-wrap items-center gap-2"
+                            >
+                              <span className="text-sm">
+                                Version {attachment.version}: {attachment.name}
+                              </span>
+                              {attachment.name
+                                ?.toLowerCase()
+                                .endsWith(".pdf") && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setPreview(attachment)}
+                                >
+                                  Preview submitted PDF
+                                </Button>
+                              )}
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={async () => {
+                                  try {
+                                    await downloadRecord(
+                                      token,
+                                      attachment.url,
+                                      attachment.name,
+                                    );
+                                  } catch (error) {
+                                    toast({
+                                      title: "Evidence unavailable",
+                                      description: (error as Error).message,
+                                      variant: "destructive",
+                                    });
+                                  }
+                                }}
+                              >
+                                Download submitted file
+                              </Button>
+                            </div>
+                          ) : (
+                            <a
+                              key={`${attachment.url}-${index}`}
+                              href={attachment.url}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <Button type="button" size="sm" variant="outline">
+                                <ExternalLink className="mr-1 h-3.5 w-3.5" />
+                                {attachment.name ||
+                                  attachment.label ||
+                                  "View evidence"}
+                              </Button>
+                            </a>
+                          ),
+                      )}
                     </div>
                   </div>
                 ) : null}
@@ -526,7 +699,9 @@ export default function WorkflowApprovals() {
                         </div>
                         <p className="mt-1 text-sm text-muted-foreground">
                           {event.actor}
-                          {event.role ? ` · ${displayWorkflowRole(event.role)}` : ""}
+                          {event.role
+                            ? ` · ${displayWorkflowRole(event.role)}`
+                            : ""}
                           {event.stage ? ` · ${event.stage}` : ""}
                         </p>
                         {event.comment ? (
@@ -585,14 +760,70 @@ export default function WorkflowApprovals() {
                     Add comment
                   </Button>
                 </div>
+                {subject.data?.records_review?.can_delegate &&
+                  reviewing?.status === "pending" &&
+                  tab === "requests" && (
+                    <div className="space-y-2 rounded-lg border p-3">
+                      <Input
+                        aria-label="Search delegation officer"
+                        placeholder="Search officer by name"
+                        value={delegateSearch}
+                        onChange={(event) =>
+                          setDelegateSearch(event.target.value)
+                        }
+                      />
+                      <Pick
+                        label="Delegate to officer"
+                        value={delegateUser}
+                        onChange={setDelegateUser}
+                        choices={(subject.data.records_review.users || [])
+                          .filter((item: { label: string }) =>
+                            item.label
+                              .toLowerCase()
+                              .includes(delegateSearch.toLowerCase()),
+                          )
+                          .map((item: { id: number; label: string }) => ({
+                            value: item.id,
+                            label: item.label,
+                          }))}
+                      />
+                      <p className="text-sm text-muted-foreground">
+                        Explain the delegation in the comment above. Only an
+                        unvoted single-approval stage can be delegated.
+                      </p>
+                      <Button
+                        variant="outline"
+                        disabled={
+                          !delegateUser ||
+                          !reviewComment.trim() ||
+                          acting === reviewing.id
+                        }
+                        onClick={() => act(reviewing.id, "delegate")}
+                      >
+                        Delegate review
+                      </Button>
+                    </div>
+                  )}
               </div>
             ) : null}
           </Tabs>
           {reviewing?.status === "pending" && tab === "requests" ? (
             <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+              <label className="mb-2 w-full space-y-1 text-sm">
+                <span>Reason for deferring (required to defer)</span>
+                <Textarea
+                  aria-label="Reason for deferring"
+                  value={deferReason}
+                  onChange={(event) => setDeferReason(event.target.value)}
+                />
+              </label>
               <Button
                 onClick={() => act(reviewing.id, "approve")}
-                disabled={acting === reviewing.id}
+                disabled={
+                  acting === reviewing.id ||
+                  subject.isLoading ||
+                  subject.isError
+                }
               >
                 <Check className="mr-1 h-3.5 w-3.5" />
                 Approve
@@ -600,7 +831,12 @@ export default function WorkflowApprovals() {
               <Button
                 variant="outline"
                 onClick={() => act(reviewing.id, "defer")}
-                disabled={acting === reviewing.id}
+                disabled={
+                  !deferReason.trim() ||
+                  acting === reviewing.id ||
+                  subject.isLoading ||
+                  subject.isError
+                }
               >
                 <Clock3 className="mr-1 h-3.5 w-3.5" />
                 Defer
@@ -609,7 +845,11 @@ export default function WorkflowApprovals() {
                 variant="outline"
                 className="text-destructive"
                 onClick={() => act(reviewing.id, "reject")}
-                disabled={acting === reviewing.id}
+                disabled={
+                  acting === reviewing.id ||
+                  subject.isLoading ||
+                  subject.isError
+                }
               >
                 <X className="mr-1 h-3.5 w-3.5" />
                 Reject
@@ -620,7 +860,11 @@ export default function WorkflowApprovals() {
             <div className="flex justify-end border-t pt-4">
               <Button
                 onClick={() => act(reviewing.id, "resume")}
-                disabled={acting === reviewing.id}
+                disabled={
+                  acting === reviewing.id ||
+                  subject.isLoading ||
+                  subject.isError
+                }
               >
                 <RotateCcw className="mr-1 h-3.5 w-3.5" />
                 Resume

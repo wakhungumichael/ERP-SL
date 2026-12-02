@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu.
 """
-Django settings for SL_ERP project — Replit-adapted.
+Django settings for SL_ERP project.
 """
 import importlib.util
 import os
@@ -11,6 +11,14 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
+
+from .product import load_product, default_product_profile, default_product_license_required
+
+SL_PRODUCT = load_product(os.getenv("SL_PRODUCT_PROFILE", default_product_profile()))
+SL_PRODUCT_PROFILE = SL_PRODUCT["id"]
+SL_PRODUCT_MODULES = SL_PRODUCT["modules"]
+SL_PRODUCT_APPS = tuple(item["app"] for item in SL_PRODUCT["definitions"].values())
+SL_DEPLOYMENT_ID = os.getenv("SL_DEPLOYMENT_ID", "")
 
 
 def env_list(name, default):
@@ -34,6 +42,20 @@ def env_int(name, default):
     return int(raw_value)
 
 
+SL_PRODUCT_AUTHORITY_ENABLED = env_bool("SL_PRODUCT_AUTHORITY_ENABLED", SL_PRODUCT_PROFILE == "erp" and not (BASE_DIR / "SL_ERP/distribution.json").exists())
+SL_PRODUCT_BUILDER_ENABLED = env_bool("SL_PRODUCT_BUILDER_ENABLED", False)
+SL_PRODUCT_NODE = os.getenv("SL_PRODUCT_NODE", "node")
+SL_PRODUCT_BUILD_ROOT = os.getenv("SL_PRODUCT_BUILD_ROOT", "")
+SL_LICENSE_SIGNING_KEY = os.getenv("SL_LICENSE_SIGNING_KEY", "")
+SL_LICENSE_SIGNING_KEY_FILE = os.getenv("SL_LICENSE_SIGNING_KEY_FILE", "")
+SL_PRODUCT_LICENSE_REQUIRED = env_bool("SL_PRODUCT_LICENSE_REQUIRED", default_product_license_required())
+SL_LICENSE_PUBLIC_KEY = os.getenv("SL_LICENSE_PUBLIC_KEY", "")
+SL_LICENSE_CERTIFICATE_FILE = os.getenv("SL_LICENSE_CERTIFICATE_FILE") or str(BASE_DIR / "private_config/product.license")
+SL_LICENSE_AUTHORITY_URL = os.getenv("SL_LICENSE_AUTHORITY_URL", "")
+SL_LICENSE_KEY = os.getenv("SL_LICENSE_KEY", "")
+SL_LICENSE_AUTO_REFRESH = env_bool("SL_LICENSE_AUTO_REFRESH", True)
+SL_PRODUCT_UPDATE_CHECKS = env_bool("SL_PRODUCT_UPDATE_CHECKS", True)
+
 SECRET_KEY = os.getenv(
     "SECRET_KEY",
     "django-insecure-replit-sl-erp-change-in-production",
@@ -54,10 +76,6 @@ ALLOWED_HOSTS = env_list(
 )
 
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS", [
-    # Replit preview domains
-    "https://*.replit.dev",
-    "https://*.replit.app",
-    "https://*.repl.co",
     # Local development (VS Code / any machine)
     "http://localhost:3000",
     "http://localhost:5173",
@@ -92,12 +110,19 @@ INSTALLED_APPS = [
     "SL_Inventory",
     "SL_Ticketing",
     "SL_Projects",
+    "SL_Records",
     "rest_framework",
     "rest_framework.authtoken",
     "django_filters",
     "corsheaders",
     "django_extensions",
 ]
+
+if SL_PRODUCT_PROFILE != "erp":
+    INSTALLED_APPS = [app for app in INSTALLED_APPS if not app.startswith("SL_") or app in SL_PRODUCT_APPS]
+    # Fresh standalone databases have their own checked-in baseline. Never
+    # replace the full ERP migration graph or fake-apply this to an ERP database.
+    MIGRATION_MODULES = {app: f"product_migrations.{SL_PRODUCT['migration_family']}.{app}" for app in SL_PRODUCT_APPS}
 
 # Conditionally add rangefilter if available
 try:
@@ -113,6 +138,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "Platform_Core.product_licensing.ProductLicenseMiddleware",
     "Platform_Core.middleware.AuditRequestMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -180,6 +206,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+RECORDS_STORAGE_ROOT = Path(os.getenv("RECORDS_STORAGE_ROOT", str(BASE_DIR / "private_records")))
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -251,7 +278,7 @@ EMAIL_PORT       = int(os.environ.get("EMAIL_PORT", "587"))
 EMAIL_USE_TLS    = os.environ.get("EMAIL_USE_TLS", "True") == "True"
 EMAIL_HOST_USER  = os.environ.get("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "noreply@sl-erp.com")
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "noreply@siakralabs.co.ke")
 
 # ── Celery ────────────────────────────────────────────────────────────────────
 # Broker: defaults to Redis on localhost; override via CELERY_BROKER_URL env var.
@@ -267,6 +294,8 @@ CELERY_TASK_TRACK_STARTED = True
 # are promoted to discrepancies even without a Celery worker or Redis.
 from celery.schedules import crontab  # noqa: E402
 CELERY_BEAT_SCHEDULE = {
+    "check-product-updates": {"task": "Platform_Core.tasks.check_product_updates", "schedule": crontab(minute="15")},
+    "refresh-product-license": {"task": "Platform_Core.tasks.refresh_product_license", "schedule": crontab(minute="0")},
     "sweep-overweight-discrepancies": {
         "task": "SL_Weighbridge.tasks.sweep_overweight_discrepancies",
         # Every 10 minutes
@@ -277,7 +306,11 @@ CELERY_BEAT_SCHEDULE = {
         # One daily in-app reminder sweep after the working day begins.
         "schedule": crontab(hour="8", minute="0"),
     },
+    "index-records": {"task": "SL_Records.tasks.index_records", "schedule": crontab(minute="*/5")},
+    "send-records-reminders": {"task": "SL_Records.tasks.send_records_reminders", "schedule": crontab(hour="8", minute="15")},
 }
+CELERY_BEAT_SCHEDULE = {key: value for key, value in CELERY_BEAT_SCHEDULE.items()
+                        if value["task"].split(".")[0] in SL_PRODUCT_APPS}
 
 # ── Logging ───────────────────────────────────────────────────────────────────
 LOGGING = {
@@ -294,3 +327,40 @@ LOGGING = {
         "django": {"handlers": ["console"], "level": "INFO", "propagate": False},
     },
 }
+
+# Records inspection is local and opt-in. Required checks fail closed if not configured.
+# SQLite is a local development option. Acquire write transactions up front on
+# supported Django versions so concurrent audit/notification requests cannot
+# cause a read-to-write lock upgrade failure during a records approval.
+if DATABASES["default"]["ENGINE"] == "django.db.backends.sqlite3":
+    import django as _records_django
+    _sqlite_options = DATABASES["default"].setdefault("OPTIONS", {})
+    _sqlite_options.setdefault("timeout", 30)
+    if _records_django.VERSION >= (5, 1):
+        _sqlite_options.setdefault("transaction_mode", "IMMEDIATE")
+
+RECORDS_MALWARE_SCANNER = os.getenv("RECORDS_MALWARE_SCANNER", "")
+RECORDS_REQUIRE_MALWARE_SCAN = env_bool("RECORDS_REQUIRE_MALWARE_SCAN", False)
+RECORDS_SIGNATURE_TRUST_ROOTS = env_list("RECORDS_SIGNATURE_TRUST_ROOTS", [])
+RECORDS_REQUIRE_VALID_SIGNATURE = env_bool("RECORDS_REQUIRE_VALID_SIGNATURE", False)
+
+# Use a private Django storage backend; object locking is configured/enforced by
+# the chosen storage service, never inferred from the records lifecycle state.
+RECORDS_STORAGE_CLASS = os.getenv("RECORDS_STORAGE_CLASS", "django.core.files.storage.FileSystemStorage")
+import json as _records_json
+RECORDS_STORAGE_OPTIONS = _records_json.loads(os.getenv("RECORDS_STORAGE_OPTIONS", "{}"))
+RECORDS_SCAN_SOURCES = _records_json.loads(os.getenv("RECORDS_SCAN_SOURCES", "{}"))
+RECORDS_TESSERACT_COMMAND = os.getenv("RECORDS_TESSERACT_COMMAND", "tesseract")
+RECORDS_PDFTOPPM_COMMAND = os.getenv("RECORDS_PDFTOPPM_COMMAND", "pdftoppm")
+RECORDS_OFFICE_CONVERTER = os.getenv("RECORDS_OFFICE_CONVERTER", "soffice")
+RECORDS_PUBLIC_URL = os.getenv("RECORDS_PUBLIC_URL", "http://127.0.0.1:5173").rstrip("/")
+RECORDS_CONNECTOR_KEY = os.getenv("RECORDS_CONNECTOR_KEY", "")
+RECORDS_MICROSOFT_SECRETS = _records_json.loads(os.getenv("RECORDS_MICROSOFT_SECRETS", "{}"))
+# Operator-managed Office deployment; editing is opt-in after applying the
+# session migration and validating HTTPS retrieval and save callbacks.
+RECORDS_ONLYOFFICE_URL = os.getenv("RECORDS_ONLYOFFICE_URL", "").rstrip("/")
+RECORDS_ONLYOFFICE_JWT_SECRET = os.getenv("RECORDS_ONLYOFFICE_JWT_SECRET", "")
+# Optional private CA, for an operator-managed document server certificate.
+RECORDS_ONLYOFFICE_CA_CERT = os.getenv("RECORDS_ONLYOFFICE_CA_CERT", "")
+RECORDS_ONLYOFFICE_EDITING_ENABLED = env_bool("RECORDS_ONLYOFFICE_EDITING_ENABLED", False)
+RECORDS_ONLYOFFICE_ERP_ORIGIN = os.getenv("RECORDS_ONLYOFFICE_ERP_ORIGIN", RECORDS_PUBLIC_URL).rstrip("/")

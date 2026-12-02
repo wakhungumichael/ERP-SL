@@ -235,7 +235,7 @@ function DetailDrawer({
         <div className="space-y-5">
           {disc.camera_image ? (
             <div className="overflow-hidden rounded-lg border">
-              <img src={disc.camera_image} alt="Camera capture" className="max-h-52 w-full object-cover" />
+              <AuthenticatedImage src={disc.camera_image} alt="Camera capture" className="max-h-52 w-full object-cover" />
             </div>
           ) : (
             <div className="flex items-center gap-2 rounded-lg border px-4 py-3 text-sm text-muted-foreground">
@@ -592,3 +592,4 @@ export default function Discrepancies() {
     </ERPWorkspacePage>
   )}</ERPListingScope>;
 }
+import { AuthenticatedImage } from '@/components/documents/authenticated-image';

@@ -188,7 +188,8 @@ def _write_media_files(archive, model, ids):
                 continue
 
             seen.add(file_name)
-            archive_name = f"media/{file_name.lstrip('/')}"
+            prefix = "private_records" if model._meta.label == "SL_Records.DocumentVersion" else "media"
+            archive_name = f"{prefix}/{file_name.lstrip('/')}"
             try:
                 with storage.open(file_name, "rb") as handle:
                     archive.writestr(archive_name, handle.read())

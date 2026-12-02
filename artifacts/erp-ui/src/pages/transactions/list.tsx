@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ListingPagination as Pagination } from '@/components/erp/listing/pagination';
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import { ERPListingScope, ERPListingActions, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
@@ -604,7 +605,7 @@ export default function TransactionsList() {
       {/* Header */}
       <div className="flex items-start justify-between gap-4 border-b pb-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Transaction Log</h1>
+          <ERPPageTitle className="text-2xl font-bold tracking-tight">Transaction Log</ERPPageTitle>
           {totalCount > 0 && (
             <p className="text-xs text-muted-foreground mt-0.5 font-mono">
               {totalCount.toLocaleString()} total records

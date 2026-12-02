@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 /**
  * First Weight — captures gross weight from the live indicator.
@@ -334,7 +335,7 @@ export default function FirstWeightPage() {
           <Scale className="h-5 w-5 text-primary" />
         </div>
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">First Weight</h1>
+          <ERPPageTitle className="text-2xl font-bold tracking-tight">First Weight</ERPPageTitle>
           <p className="text-sm text-muted-foreground">Capture gross weight and open a new transaction</p>
         </div>
       </div>

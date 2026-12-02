@@ -13,6 +13,7 @@ import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/context/use-auth';
 import { getWorkspaceHomePath } from '@/lib/workspace-home';
+import { safeReturnPath } from '@/lib/auth-navigation';
 import { rememberAppOrganization } from '@/lib/app-branding';
 import { DEFAULT_PUBLIC_SITE, fetchPublicSiteConfig, getCachedPublicSiteConfig, type PublicSiteConfig } from '@/lib/public-site';
 import {
@@ -141,6 +142,7 @@ export default function Login() {
   const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const requestedIntent = searchParams?.get('intent');
   const requestedPlanId = searchParams?.get('plan') ?? '';
+  const returnPath = safeReturnPath(searchParams?.get('next'));
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [registerOpen, setRegisterOpen] = useState(false);
@@ -168,7 +170,7 @@ export default function Login() {
   const [forgotSubmitting, setForgotSubmitting] = useState(false);
   const login = useAuthLogin();
   const { toast } = useToast();
-  const { setToken, token, user: currentUser, role } = useAuth();
+  const { setToken, token, isAuthenticated, user: currentUser, role } = useAuth();
   useEffect(() => {
     if (window.localStorage.getItem('sl-erp-session-expired') !== 'true') return;
     window.localStorage.removeItem('sl-erp-session-expired');
@@ -219,8 +221,8 @@ export default function Login() {
   const showPublicRegistration = site.login_page.show_public_registration !== false;
   const showPricingCard = showLandingPageLink && site.login_page.show_pricing_card !== false;
   useEffect(() => {
-    if (token) setLocation(getWorkspaceHomePath(role, currentUser as Record<string, unknown> | null));
-  }, [currentUser, role, setLocation, token]);
+    if (isAuthenticated) setLocation(returnPath || getWorkspaceHomePath(role, currentUser as Record<string, unknown> | null));
+  }, [currentUser, role, setLocation, isAuthenticated, returnPath]);
 
   useEffect(() => {
     const nextPlanId = recommendedPlan?.id ? String(recommendedPlan.id) : '';
@@ -267,7 +269,7 @@ export default function Login() {
               return;
             }
             setToken(authToken, user ?? null);
-            setLocation(getWorkspaceHomePath(role, user ?? null));
+            setLocation(returnPath || getWorkspaceHomePath(role, user ?? null));
           }
         },
         onError: () => {
@@ -282,6 +284,10 @@ export default function Login() {
   };
 
   const handleAccountRegistration = async () => {
+    if (pendingAuth?.token) {
+      setRegisterStep(2);
+      return;
+    }
     if (!trimmedName || !trimmedEmail || !registerForm.password) {
       toast({
         title: 'Missing account details',
@@ -340,7 +346,7 @@ export default function Login() {
     } catch (error: any) {
       toast({
         title: 'Account creation failed',
-        description: error.message,
+        description: error instanceof TypeError ? 'We could not confirm whether the account was created. Try signing in before registering again.' : error.message,
         variant: 'destructive',
       });
     } finally {
@@ -613,10 +619,10 @@ export default function Login() {
       </div>
       <LoginInstallPrompt />
 
-      <Dialog open={registerOpen} onOpenChange={(open) => { if (!open) resetRegisterFlow(); else setRegisterOpen(true); }}>
-        <DialogContent className="h-[100dvh] max-h-[100dvh] max-w-5xl overflow-hidden rounded-none border-0 p-0 md:h-auto md:max-h-[90vh] md:rounded-[32px]">
-          <div className="grid h-full gap-0 overflow-hidden md:grid-cols-[0.82fr_1.18fr]">
-            <div className="bg-slate-950 px-5 py-4 text-white sm:px-8 md:px-10 md:py-10">
+      <Dialog open={registerOpen} onOpenChange={(open) => { if (!open && !registerSubmitting && !organizationSubmitting) resetRegisterFlow(); else if (open) setRegisterOpen(true); }}>
+        <DialogContent className="h-[100dvh] max-h-[100dvh] max-w-5xl overflow-hidden rounded-none border-0 p-0 md:h-[min(90dvh,800px)] md:max-h-[90dvh] md:rounded-[32px]">
+          <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden md:grid-cols-[0.82fr_1.18fr] md:grid-rows-1">
+            <div className="max-h-[30dvh] overflow-y-auto bg-slate-950 px-5 py-3 text-white sm:px-8 md:max-h-none md:px-10 md:py-10">
               <p className="text-xs font-bold uppercase tracking-[0.3em]" style={{ color: brand }}>Workspace Setup</p>
               <h3 className="mt-3 max-w-sm text-2xl font-bold leading-tight tracking-tight md:mt-5 md:text-4xl">Create your account, then launch your first organization.</h3>
               <p className="mt-3 hidden max-w-sm text-base leading-8 text-white/70 md:mt-5 md:block">
@@ -652,7 +658,7 @@ export default function Login() {
               </div>
             </div>
 
-            <div className="flex min-h-0 flex-col bg-white px-5 py-5 text-slate-950 sm:px-8 md:px-10 md:py-10">
+            <div className="flex min-h-0 min-w-0 flex-col overflow-y-auto bg-white px-5 py-4 text-slate-950 sm:px-8 md:px-10 md:py-6">
               <DialogHeader className="shrink-0 pr-8 text-left">
                 <DialogTitle className="text-xl font-black tracking-tight md:text-2xl">
                   {registerStep === 1 ? 'Create your account' : registerStep === 2 ? 'Add your first organization' : createdWorkspace ? 'Setup complete' : 'Review subscription setup'}
@@ -671,10 +677,12 @@ export default function Login() {
               <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1 md:mt-6">
               {registerStep === 1 ? (
                 <div className="space-y-4 pb-2">
+                  {pendingAuth ? <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Your account has already been created. Continue to set up your organization.</p> : null}
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold uppercase tracking-[0.22em] text-slate-500">Name</label>
                     <Input
                       required
+                      disabled={!!pendingAuth}
                       value={registerForm.name}
                       onChange={(e) => setRegisterForm((current) => ({ ...current, name: e.target.value }))}
                       placeholder="John Doe"
@@ -686,6 +694,7 @@ export default function Login() {
                     <label className="text-xs font-bold uppercase tracking-[0.22em] text-slate-500">Email</label>
                     <Input
                       required
+                      disabled={!!pendingAuth}
                       type="email"
                       value={registerForm.email}
                       onChange={(e) => setRegisterForm((current) => ({ ...current, email: e.target.value }))}
@@ -700,6 +709,7 @@ export default function Login() {
                     <label className="text-xs font-bold uppercase tracking-[0.22em] text-slate-500">Password</label>
                     <Input
                       required
+                      disabled={!!pendingAuth}
                       type="password"
                       minLength={8}
                       value={registerForm.password}
@@ -849,7 +859,7 @@ export default function Login() {
                 <div className="text-xs text-slate-500">
                   {registerStep === 2 ? 'You can skip this step and continue later.' : registerStep === 3 && !createdWorkspace ? 'You can still adjust subscription and billing later inside Organization Settings.' : ' '}
                 </div>
-                <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                <div className="flex flex-wrap justify-end gap-2">
                   {registerStep === 1 ? (
                     <Button variant="outline" onClick={resetRegisterFlow}>Cancel</Button>
                   ) : null}
@@ -954,7 +964,7 @@ export default function Login() {
               }
               setToken(roleChoiceAuth.token, roleChoiceAuth.user);
               setRoleChoiceAuth(null);
-              setLocation('/');
+                setLocation(returnPath || '/');
             }} style={{ backgroundColor: brand }}>Continue</Button>
           </DialogFooter>
         </DialogContent>

@@ -94,23 +94,25 @@ uv sync
 pnpm install
 ```
 
-Backend:
+Configure the backend once (Windows instructions are in [Windows setup](docs/WINDOWS_SETUP.md)):
 
 ```bash
 cd backend
 cp .env.example .env
 python manage.py migrate
 python manage.py seed_platform
-python manage.py runserver 0.0.0.0:8080
+cd ..
 ```
 
-Frontend:
+Start both services from the repository root, using the same command on Windows and Linux:
 
-```bash
-cd artifacts/erp-ui
-cp .env.example .env
-pnpm dev
+```sh
+node scripts/dev.mjs
 ```
+
+The root-level `pnpm dev` command is an alias. Open `http://127.0.0.1:5173`; Django runs on `http://127.0.0.1:8080`. Both services reload when source files change. Press **Ctrl+C once** to stop both.
+
+Use `node scripts/dev.mjs --migrate` to apply database migrations before startup, or `node scripts/dev.mjs --backend-port 8000 --frontend-port 5175` to choose other ports. The API/media proxy follows the selected backend port automatically. The launcher uses your active Python environment or the root `.venv`/`venv`; set `DEV_PYTHON` to override it. Backend configuration still comes from `backend/.env`. Redis and Celery workers are separate optional services.
 
 ## Staging Checklist
 

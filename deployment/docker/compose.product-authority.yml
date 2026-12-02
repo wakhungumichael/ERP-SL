@@ -1,0 +1,42 @@
+# Optional SaaS authority overlay. Never include the private key in client packages.
+# Both services see the same clean source and authenticated artifact store.
+services:
+  backend:
+    environment: &authority_environment
+      SL_PRODUCT_AUTHORITY_ENABLED: "true"
+      SL_PRODUCT_BUILDER_ENABLED: "true"
+      SL_PRODUCT_BUILD_ROOT: /product-source
+      SL_LICENSE_SIGNING_KEY_FILE: /run/sl-authority/authority-signing-v1.key
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: /product-source
+    volumes:
+      - ${SL_AUTHORITY_SOURCE:?set a clean release checkout}:/product-source:ro
+      - ${SL_AUTHORITY_PRIVATE_DIR:?set a private signing-key directory}:/run/sl-authority:ro
+      - ${SL_AUTHORITY_ARTIFACT_DIR:?set a private artifact directory}:/app/output/products:ro
+
+  product-release-worker:
+    build:
+      context: .
+      dockerfile: deployment/docker/product-builder.Dockerfile
+      args:
+        BACKEND_IMAGE: ${SL_AUTHORITY_BACKEND_IMAGE:-sl-erp-backend:latest}
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      <<: *authority_environment
+      DATABASE_URL: postgresql://${POSTGRES_USER:-sl_erp_user}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-sl_erp}
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      PRODUCT_PYTHON: /usr/local/bin/python
+    volumes:
+      - ${SL_AUTHORITY_SOURCE:?set a clean release checkout}:/product-source
+      - ${SL_AUTHORITY_PRIVATE_DIR:?set a private signing-key directory}:/run/sl-authority:ro
+      - ${SL_AUTHORITY_ARTIFACT_DIR:?set a private artifact directory}:/app/output/products
+      - ${SL_AUTHORITY_LOG_DIR:?set a private build-log directory}:/app/output/product-build-logs
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started

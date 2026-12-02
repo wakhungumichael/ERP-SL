@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPListingScope, ERPListingActions, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useMemo, useState } from "react";
@@ -589,9 +590,9 @@ export default function TicketingForms() {
     <div className="space-y-6 p-6">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">
+          <ERPPageTitle className="text-3xl font-semibold tracking-tight">
             Forms & Intake Flow
-          </h1>
+          </ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Build public request forms the same way we maintain ERP master data.
           </p>

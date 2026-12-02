@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import { ERPListingScope, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
@@ -45,7 +46,7 @@ export default function VendorsPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold">Vendors</h1>
+          <ERPPageTitle className="text-2xl font-semibold">Vendors</ERPPageTitle>
           <p className="text-sm text-muted-foreground mt-0.5">
             Vendor records are managed under <span className="font-medium">CRM → Suppliers</span>.
           </p>

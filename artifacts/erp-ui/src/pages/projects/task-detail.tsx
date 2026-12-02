@@ -1,4 +1,5 @@
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
+import { LinkedRecords } from "@/pages/records/linked-records";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
@@ -1498,6 +1499,7 @@ export default function TaskDetail({ id }: { id: string }) {
             />
           </TabsContent>
           <TabsContent value="discussion">
+            <LinkedRecords task={id} />
             <div className="grid gap-5 lg:grid-cols-3">
               <section className="min-w-0 rounded-lg border bg-card p-5 lg:col-span-3">
                 <h2 className="font-semibold">Discussion</h2>

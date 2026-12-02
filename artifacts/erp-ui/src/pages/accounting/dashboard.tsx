@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPListingActions } from '@/components/erp/listing/listing-scope';
 import { ERPListingScope, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
@@ -111,7 +112,7 @@ export default function AccountingDashboard() {
     <div className="w-full space-y-5 p-4 md:p-6">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b pb-5">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Accounting Overview</h1>
+          <ERPPageTitle className="text-2xl font-bold tracking-tight">Accounting Overview</ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">Real-time summary of your accounting performance and key financial insights.</p>
         </div>
         <ERPListingActions><div className="flex items-center gap-2">

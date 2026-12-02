@@ -332,7 +332,7 @@ export function ReceiptDialog({ transaction: t, open, onOpenChange, token }: Rec
             {t.camera_image_url && (
               <div style={{ margin: '10px 0', breakInside: 'avoid' }}>
                 <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 2, borderBottom: '1px solid #000', marginBottom: 6, paddingBottom: 2 }}>Captured Vehicle Image</div>
-                <img src={t.camera_image_url} alt="Captured vehicle" style={{ display: 'block', width: '100%', maxHeight: 220, objectFit: 'contain', border: '1px solid #000' }} />
+                <AuthenticatedImage src={t.camera_image_url} alt="Captured vehicle" style={{ display: 'block', width: '100%', maxHeight: 220, objectFit: 'contain', border: '1px solid #000' }} />
               </div>
             )}
 
@@ -404,3 +404,4 @@ export function ReceiptDialog({ transaction: t, open, onOpenChange, token }: Rec
     </Dialog>
   );
 }
+import { AuthenticatedImage } from '@/components/documents/authenticated-image';

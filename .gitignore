@@ -52,6 +52,7 @@ backend/.env
 artifacts/erp-ui/.env
 
 # python
+.venv/
 __pycache__/
 *.py[cod]
 *.sqlite3
@@ -61,6 +62,9 @@ backend/test_db.sqlite3
 
 # user uploads and generated media
 backend/media/
+backend/private_records/
+backend/private_config/
+*.license
 backend/staticfiles/
 backend/logos/
 backend/vehicle_images/

@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import { ERPListingScope, ERPListingActions, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
@@ -1219,7 +1220,7 @@ export default function Users() {
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Users</h1>
+          <ERPPageTitle className="text-2xl font-bold tracking-tight">Users</ERPPageTitle>
           <p className="text-xs text-muted-foreground mt-0.5">
             Manage platform users and organization access
           </p>

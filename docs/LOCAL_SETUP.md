@@ -6,8 +6,8 @@
 |---|---|---|
 | Python | 3.11+ | Use `pyenv` or the system Python |
 | `uv` | latest | Fast Python package manager — `pip install uv` |
-| Node.js | 20+ | Use `nvm` or install from nodejs.org |
-| pnpm | 9+ | `npm install -g pnpm` |
+| Node.js | 22.12+ recommended | Use `nvm` or install from nodejs.org |
+| pnpm | 10+ | `npm install -g pnpm` |
 | PostgreSQL | 14+ | Or use SQLite for quick local dev (see below) |
 | Redis | 7+ | Optional — only needed for Celery background tasks |
 
@@ -91,7 +91,32 @@ python manage.py createsuperuser
 
 ---
 
-## 4. Start the backend
+## 4. Start both services (Windows and Linux)
+
+From the repository root, after installing dependencies and configuring `backend/.env`:
+
+```sh
+node scripts/dev.mjs
+```
+
+Alternatively run `pnpm dev` at the root. The launcher finds the active Python environment or the root `.venv`/`venv`, starts Django and Vite with live reload, and stops both when you press **Ctrl+C once**. No virtualenv activation is needed for this command. Open `http://127.0.0.1:5173`; the backend and admin are at `http://127.0.0.1:8080` and `http://127.0.0.1:8080/admin/`.
+
+`npm run dev:all` and `npm run dev:all:reporting` are equivalent compatibility aliases. Reporting is served by Django. When using npm, pass options after `--`, for example `npm run dev:all:reporting -- --backend-port 8081` if port 8080 is occupied.
+
+```sh
+# Apply migrations before starting both services
+node scripts/dev.mjs --migrate
+
+# Choose ports; the frontend proxy is configured automatically
+node scripts/dev.mjs --backend-port 8000 --frontend-port 5175
+
+# Check the launch plan without starting anything
+node scripts/dev.mjs --dry-run
+```
+
+Set `DEV_PYTHON` to select another Python executable. Occupied ports cause startup to fail without terminating existing services. If either service fails, the launcher stops the other service and returns a failure exit code. Redis and Celery workers/beat remain separate for background jobs.
+
+### Start the backend separately (optional)
 
 ```bash
 cd backend
@@ -157,7 +182,7 @@ The defaults work out of the box for local dev (`PORT=5173`, `BASE_PATH=/`). Vit
 
 ---
 
-## 6. Start the frontend
+## 6. Start the frontend separately (optional)
 
 ```bash
 cd artifacts/erp-ui

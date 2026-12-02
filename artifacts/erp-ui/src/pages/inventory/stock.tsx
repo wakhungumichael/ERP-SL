@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPListingActions } from '@/components/erp/listing/listing-scope';
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import { ERPListingScope, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
@@ -109,7 +110,7 @@ export default function InventoryStockPage() {
     <div className="space-y-6 p-6">
       <div className="flex flex-col gap-3 border-b pb-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Stock Items</h1>
+          <ERPPageTitle className="text-3xl font-bold tracking-tight">Stock Items</ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Review stock items using live balances, reservations, warehouses, and item value.
           </p>

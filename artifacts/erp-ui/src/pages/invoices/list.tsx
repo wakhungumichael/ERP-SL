@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPListingActions } from '@/components/erp/listing/listing-scope';
 import { useSearch } from "wouter";
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
@@ -587,9 +588,9 @@ export default function InvoicesList() {
       {/* Header */}
       <div className="flex flex-col gap-4 border-b pb-4 xl:flex-row xl:items-start xl:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <ERPPageTitle className="text-2xl font-bold tracking-tight flex items-center gap-2">
             <FileText className="h-6 w-6 text-primary" /> Invoices
-          </h1>
+          </ERPPageTitle>
           <p className="text-sm text-muted-foreground mt-0.5">Create invoices, track payment status, and follow customer balances.</p>
         </div>
         <ERPListingActions><div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">

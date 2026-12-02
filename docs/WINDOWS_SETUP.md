@@ -1,7 +1,50 @@
 # Windows Development Setup
 
-The supported Windows path is WSL 2 with Ubuntu. It keeps the same Bash,
-Python, pnpm, Docker, migration, and deployment commands used on Linux.
+The Django/Vite development launcher works directly in Windows PowerShell and on Linux. WSL 2 remains an option for the Docker workflow below.
+
+## Native Windows development
+
+Install Python, Node.js (22.12+ recommended), Git and pnpm. From the repository root in PowerShell, install dependencies once:
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install uv
+.\.venv\Scripts\python.exe -m uv sync
+pnpm.cmd install --frozen-lockfile
+Copy-Item backend\.env.example backend\.env
+```
+
+Only copy the example on first setup; preserve an existing `backend/.env`. Configure that file for your local database, with `DEBUG=True`. For a quick SQLite development database, set `DATABASE_URL=sqlite:///db.sqlite3`; PostgreSQL is also supported.
+
+Start both services and apply migrations:
+
+```powershell
+node scripts/dev.mjs --migrate
+```
+
+For subsequent starts, use the same command as Linux:
+
+```sh
+node scripts/dev.mjs
+```
+
+Open `http://127.0.0.1:5173`. Django runs at `http://127.0.0.1:8080`, with admin at `/admin/`. Both services reload on source changes; **Ctrl+C once** stops both, including Django's reloader. The launcher detects `.venv` without activation or changing PowerShell execution policy. `pnpm.cmd dev` is an equivalent Windows alias (`pnpm dev` on Linux).
+
+Use `--backend-port 8000 --frontend-port 5175` to change ports; the frontend proxy follows automatically. Set `DEV_PYTHON` to override the Python executable. Run `.\.venv\Scripts\python.exe backend\manage.py seed_platform` once if you need initial platform plans/modules, and `createsuperuser` to create an admin login. See [local setup](LOCAL_SETUP.md) for owner-account bootstrap and separate optional Redis/Celery services.
+
+`npm run dev:all` and `npm run dev:all:reporting` are compatibility aliases for the same Django/Vite launcher. Reporting is served by Django; these aliases do not start Redis or Celery. Pass launcher options after `--`:
+
+```powershell
+npm run dev:all:reporting
+# If port 8080 is occupied, select a free backend port:
+npm run dev:all:reporting -- --backend-port 8081
+```
+
+An occupied port blocks startup. To identify its owner before stopping anything, run `Get-NetTCPConnection -LocalPort 8080 -State Listen | Select-Object LocalAddress,LocalPort,OwningProcess`, then `Get-Process -Id <OwningProcess>`. Stop a recognized development server in its original terminal with Ctrl+C, or choose another port as above. A backend exit code alone does not identify why the process ended; check the preceding traceback or Windows termination event.
+
+An HTTP 400 from `/api/records/onlyoffice/health/` with “Configure a valid HTTPS document server origin” means `RECORDS_ONLYOFFICE_URL` is missing or invalid in that Django process. Set it to the HTTPS origin of your document server in `backend/.env`, then restart Django to reload the environment. For the separate local HTTPS setup on ports 5174/8082/8443, follow [local ONLYOFFICE setup](EDRMS_ONLYOFFICE_LOCAL.md).
+
+## WSL / Docker alternative
 
 ## 1. Install prerequisites
 

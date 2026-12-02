@@ -1,5 +1,8 @@
 # Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu.
 from django.contrib.auth.models import User
+import hashlib
+import hmac
+from rest_framework.renderers import JSONRenderer
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
@@ -139,6 +142,19 @@ class TicketingAdminApiTests(TestCase):
 
 
 class TicketingChannelFlowTests(TestCase):
+    def signed_whatsapp_post(self, url, data, **kwargs):
+        signature = 'sha256=' + hmac.new(b'meta-app-secret', JSONRenderer().render(data), hashlib.sha256).hexdigest()
+        return self.client.post(url, data, HTTP_X_HUB_SIGNATURE_256=signature, **kwargs)
+
+    def test_whatsapp_rejects_unsigned_or_tampered_messages(self):
+        self.client.force_authenticate(None)
+        path = reverse('ticketing-inbound-whatsapp', args=[self.tenant.code])
+        before = Ticket.objects.count()
+        for signature in ('', 'sha256=' + '0' * 64):
+            result = self.client.post(path, {'entry': []}, format='json', HTTP_X_HUB_SIGNATURE_256=signature)
+            self.assertEqual(result.status_code, 403)
+        self.assertEqual(Ticket.objects.count(), before)
+
     def setUp(self):
         self.client = APIClient()
         self.tenant = Tenant.objects.create(
@@ -173,6 +189,7 @@ class TicketingChannelFlowTests(TestCase):
                 "whatsapp": {
                     "enabled": True,
                     "provider": "meta_cloud_api",
+                    "app_secret": "meta-app-secret",
                     "verify_token": "verify-me",
                     "phone_number_id": "123456",
                     "access_token": "token-123",
@@ -247,7 +264,7 @@ class TicketingChannelFlowTests(TestCase):
             is_public=True,
         )
 
-        response = self.client.post(
+        response = self.signed_whatsapp_post(
             reverse("ticketing-inbound-whatsapp", args=[self.tenant.code]),
             {
                 "entry": [

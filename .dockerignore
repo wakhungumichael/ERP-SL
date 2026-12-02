@@ -11,6 +11,7 @@ artifacts/erp-ui/node_modules
 lib/api-client-react/node_modules
 dist
 coverage
+output
 tmp
 out-tsc
 __pycache__
@@ -27,6 +28,9 @@ artifacts/erp-ui/.env
 backups
 backend/backups
 backend/media
+backend/private_records
+backend/private_config
+*.license
 backend/staticfiles
 backend/logos
 backend/vehicle_images

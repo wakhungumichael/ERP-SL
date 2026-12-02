@@ -177,6 +177,9 @@ class PlanModuleSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"module_id": "Platform admin modules cannot be assigned to organization subscription plans."}
             )
+        enabled = attrs.get("is_enabled", getattr(self.instance, "is_enabled", True))
+        if module is not None and enabled and not module.is_active:
+            raise serializers.ValidationError({"module_id": "Only active modules can be enabled in subscription plans."})
         return attrs
 
 
@@ -1199,8 +1202,9 @@ class UserProfileSerializer(serializers.ModelSerializer):
             # operate without it, including while its optional schema has not
             # yet been migrated. It must never prevent authentication.
             try:
-                from SL_Procurement.models import Department
-                if Department.objects.filter(tenant_id=membership.tenant_id, is_active=True).filter(Q(head=obj) | Q(deputy=obj)).exists():
+                from SL_ERP.product import includes_app
+                from Platform_Core.models import Department
+                if includes_app("SL_Procurement") and Department.objects.filter(tenant_id=membership.tenant_id, is_active=True).filter(Q(head=obj) | Q(deputy=obj)).exists():
                     permissions.update(f'SL_Procurement.{name}' for name in ['view_department', 'view_requisition', 'change_requisition', 'add_requisition', 'consolidate_requisitions'])
             except (ImportError, OperationalError, ProgrammingError):
                 pass
@@ -1211,7 +1215,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
         if not tenant_id:
             return []
         try:
-            from SL_Procurement.models import Department
+            from Platform_Core.models import Department
             return [{'id': department.pk, 'name': department.name, 'code': department.code, 'is_head': department.head_id == obj.pk, 'is_deputy': department.deputy_id == obj.pk} for department in Department.objects.filter(tenant_id=tenant_id, is_active=True).filter(Q(head=obj) | Q(deputy=obj) | Q(members=obj)).distinct()]
         except (ImportError, OperationalError, ProgrammingError):
             return []

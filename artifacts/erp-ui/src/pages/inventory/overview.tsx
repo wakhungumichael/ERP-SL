@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPListingScope, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { Link } from 'wouter';
@@ -115,7 +116,7 @@ export default function InventoryOverviewPage() {
     <div className="space-y-6 p-6">
       <div className="flex flex-col gap-3 border-b pb-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Inventory Overview</h1>
+          <ERPPageTitle className="text-3xl font-bold tracking-tight">Inventory Overview</ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             See stock on hand, reservations, warehouse activity, and the work needed to fulfill customer orders.
           </p>

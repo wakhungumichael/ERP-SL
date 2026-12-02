@@ -118,6 +118,13 @@ MANUAL_MODULES = [
 ]
 
 MODULE_METADATA_BY_API_DIR = {
+    "projects": {
+        "slug": "projects-tasks",
+        "name": "Projects & Tasks",
+        "category": "shared",
+        "scope": "organization",
+        "description": "Branch-aware project delivery, tasks, milestones, and follow-ups.",
+    },
     "hr": {
         "slug": "hr-payroll",
         "name": "HR & Payroll",
@@ -254,7 +261,8 @@ def get_discovered_module_definitions():
     for module_data in MANUAL_MODULES:
         modules[module_data["slug"]] = deepcopy(module_data)
 
-    return [modules[slug] for slug in sorted(modules)]
+    from SL_ERP.product import includes_module
+    return [modules[slug] for slug in sorted(modules) if includes_module(slug)]
 
 
 def get_default_industry_slugs_by_module():

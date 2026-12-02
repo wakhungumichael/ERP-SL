@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import { ERPListingScope, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
@@ -115,7 +116,7 @@ export default function PeoplePage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between border-b pb-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">People</h1>
+          <ERPPageTitle className="text-3xl font-bold tracking-tight">People</ERPPageTitle>
           <p className="text-sm text-muted-foreground mt-1">Manage customer contacts, key decision-makers, and day-to-day business relationships.</p>
         </div>
         <AddPersonDialog organisations={orgs} />

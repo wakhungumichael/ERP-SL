@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { useSearch } from "wouter";
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import { ERPListingScope, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
@@ -1312,7 +1313,7 @@ export default function AccountingReports() {
     <div className="w-full space-y-5 p-4 md:p-6">
       <div className="flex flex-col gap-4 border-b pb-4 xl:flex-row xl:items-end xl:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Financial Reports</h1>
+          <ERPPageTitle className="text-2xl font-bold tracking-tight">Financial Reports</ERPPageTitle>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Analyze financial position, performance, and underlying transactions.</p>
         </div>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">

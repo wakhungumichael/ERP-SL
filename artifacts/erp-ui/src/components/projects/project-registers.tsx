@@ -26,6 +26,8 @@ import {
 } from "@/components/ui/dialog";
 import { ListingPagination } from "@/components/erp/listing/pagination";
 import { apiErrorFromResponse } from "@/lib/api-errors";
+import { RecordFilePreview } from "@/pages/records/file-preview";
+import { useRecords } from "@/pages/records/shared";
 import {
   EMPTY_TASK_FILTERS,
   TaskFilterFields,
@@ -64,6 +66,7 @@ export type DocumentRow = {
   task_number?: string;
   task_title?: string;
   is_evidence: boolean;
+  file?: string;
 };
 const date = (value: string | null) =>
   value ? new Date(value + "T00:00:00").toLocaleDateString() : "—";
@@ -508,6 +511,9 @@ export function DocumentPreview({
   onClose: () => void;
 }) {
   const { token } = useAuth();
+  const officeCandidate = file?.file?.startsWith('/api/records/documents/') && /\.(docx?|docm|odt|rtf|xlsx?|xlsm|ods|csv|pptx?|pptm|odp)$/i.test(file.original_name);
+  const office = useRecords<{ viewing_available: boolean }>('onlyoffice/availability/', !!officeCandidate);
+  const officePreview = officeCandidate && office.data?.viewing_available;
   const [content, setContent] = useState<{
     url?: string;
     type?: string;
@@ -516,7 +522,7 @@ export function DocumentPreview({
     error?: string;
   } | null>(null);
   useEffect(() => {
-    if (!file) return;
+    if (!file || officePreview) return;
     let url = "";
     const controller = new AbortController();
     setContent(null);
@@ -556,7 +562,7 @@ export function DocumentPreview({
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [file, projectId, token]);
+  }, [file, projectId, token, officePreview]);
   return (
     <Dialog
       open={!!file}
@@ -570,7 +576,7 @@ export function DocumentPreview({
           <DialogDescription>Document preview</DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-auto">
-          {!content ? (
+          {officePreview && file ? <RecordFilePreview url={file.file} name={file.original_name} presentation="document" /> : !content ? (
             <p className="p-8 text-center text-muted-foreground">
               Loading preview…
             </p>

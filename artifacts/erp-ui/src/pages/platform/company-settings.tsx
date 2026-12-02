@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { DOCUMENT_DEFAULT_FIELDS, OrganizationDocumentSettings } from '@/components/documents/organization-document-settings';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useState, useEffect } from 'react';
@@ -1834,11 +1835,12 @@ export default function OrganizationSettings() {
   const qc = useQueryClient();
 
   const organizationId = (user as any)?.organization_id ?? (user as any)?.tenant_id;
+  const tenantSelfPath = `/tenants/self/?tenant_id=${encodeURIComponent(String(organizationId))}`;
 
   const { data: tenantData, isLoading: tenantLoading } = useQuery({
     queryKey: ['my-tenant', organizationId],
-    queryFn: () => api(token!, `/tenants/self/`),
-    enabled: !!token,
+    queryFn: () => api(token!, tenantSelfPath),
+    enabled: !!token && !!organizationId,
   });
   const { data: settingsData, isLoading: settingsLoading } = useQuery({
     queryKey: ['my-tenant-settings', organizationId],
@@ -2009,7 +2011,7 @@ export default function OrganizationSettings() {
   }, [platformBrandingData, role]);
 
   const saveTenant = useMutation({
-    mutationFn: () => api(token!, `/tenants/self/`, 'PATCH', {
+    mutationFn: () => api(token!, tenantSelfPath, 'PATCH', {
       ...tenantForm,
       industry_id: tenantForm?.industry_id ? Number(tenantForm.industry_id) : null,
     }),
@@ -2323,7 +2325,7 @@ export default function OrganizationSettings() {
   if (!organizationId) return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="border-b pb-4">
-        <h1 className="text-2xl font-bold tracking-tight">Organization Settings</h1>
+        <ERPPageTitle className="text-2xl font-bold tracking-tight">Organization Settings</ERPPageTitle>
         <p className="text-xs text-muted-foreground mt-0.5">Start by creating your first organization, then add teams, modules, and settings from here.</p>
       </div>
 

@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPListingActions } from '@/components/erp/listing/listing-scope';
 import { ERPListingScope, ERPExistingPagination, ERPPageSizeControl, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
@@ -81,7 +82,7 @@ export default function PaymentQueuePage() {
     <div className="space-y-6 p-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">Payment queue</h1>
+          <ERPPageTitle className="text-2xl font-semibold">Payment queue</ERPPageTitle>
           <p className="text-sm text-muted-foreground">
             See which supplier bills are ready to pay, which ones are blocked, and what finance should act on next.
           </p>

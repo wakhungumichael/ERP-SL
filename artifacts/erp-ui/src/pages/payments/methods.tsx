@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -48,7 +49,7 @@ export default function PaymentMethodsPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between border-b pb-4">
-        <h1 className="text-3xl font-bold tracking-tight">Payment Methods</h1>
+        <ERPPageTitle className="text-3xl font-bold tracking-tight">Payment Methods</ERPPageTitle>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

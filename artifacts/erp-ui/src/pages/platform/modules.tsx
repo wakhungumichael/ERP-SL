@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useMemo, useState } from 'react';
 import { useAuth } from '@/context/use-auth';
@@ -234,7 +235,7 @@ export default function Modules() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Modules</h1>
+          <ERPPageTitle className="text-2xl font-bold tracking-tight">Modules</ERPPageTitle>
           <p className="text-xs text-muted-foreground mt-0.5">
             {modules.length} module{modules.length !== 1 ? 's' : ''} registered · toggle to enable/disable
           </p>

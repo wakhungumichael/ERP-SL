@@ -4,7 +4,8 @@ import { useWorkspace } from '@/context/workspace-context';
 import { WorkspaceWindowTabs } from '@/components/erp/workspace/window-tabs';
 import { useAuthLogout } from '@workspace/api-client-react';
 import { LogOut, Scale, ChevronRight, ChevronDown, Search, UserCircle2, Settings, PanelTop, X, Menu, ShieldAlert, LayoutDashboard, ShoppingCart, Package, Landmark, Users, Ticket, BarChart3, ClipboardList, Factory, Store, Wrench, Boxes, FileText, Truck, CreditCard, FolderKanban, ContactRound, Download, Bell } from 'lucide-react';
-import { activeNavigationPath } from '@/lib/navigation-active';
+import { activeWorkspaceNavigationPath } from '@/lib/navigation-active';
+import { tabPath } from '@/lib/workspace-tabs';
 import { Button } from '@/components/ui/button';
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { Input } from '@/components/ui/input';
@@ -100,12 +101,14 @@ const STATIC_SECTION_MODULES: Record<string, string[]> = {
   procurement: ['procurement'],
   manufacturing: ['manufacturing', 'manufacturing-pack'],
   retail: ['retail', 'retail-pack', 'commerce'],
-  services: ['services', 'services-pack', 'projects'],
+  'projects-tasks': ['projects-tasks'],
+  records: ['records'],
 };
 
 // Older workspace records used a route scheme that predates the current app.
 // Keep those records usable without showing duplicate dashboard destinations.
 const LEGACY_WORKSPACE_PATHS: Record<string, string> = {
+  '/services/overview': '/projects/overview',
   '/workspace/operations/dashboard': '/weighbridge/overview',
   '/workspace/operations/transactions': '/weighbridge/transactions',
   '/workspace/operations/live-weight': '/weighbridge/live',
@@ -217,7 +220,7 @@ function useWorkspaceNav(token: string | null, activeRole: string): NavSection[]
         title: sectionOverride?.title ?? s.title ?? s.name ?? s.label,
         roles: normalizeNavRoles(s.roles),
         items: items.filter((item, index) =>
-          Boolean(item.path) && items.findIndex((candidate) => candidate.path === item.path) === index,
+          Boolean(item.path) && !['/records/capture', '/records/integrations'].includes(item.path) && items.findIndex((candidate) => candidate.path === item.path) === index,
         ),
       };
     }).filter((s: NavSection) => s.title && s.items.length > 0 && s.items.some(item => item.path));
@@ -246,6 +249,7 @@ function useWorkspaceNav(token: string | null, activeRole: string): NavSection[]
         : [];
       return {
         ...section,
+        title: section.key === 'records' ? 'EDRMS' : section.title,
         roles: section.roles?.length ? section.roles : staticSection.roles,
         items: [
           ...section.items.map((item) => {
@@ -322,15 +326,14 @@ function NavigationIcon({ path, className }: { path: string; className?: string 
 // ── NavSection component ───────────────────────────────────────────────────────
 interface NavSectionProps {
   section: NavSection;
-  location: string;
+  activePath?: string;
   sidebarCollapsed: boolean;
   open: boolean;
   onToggle: () => void;
 }
 
-function NavSectionItem({ section, location, sidebarCollapsed, open, onToggle }: NavSectionProps) {
-  const activePath = activeNavigationPath(location, section.items.map(item => item.path));
-  const hasActive = !!activePath;
+function NavSectionItem({ section, activePath, sidebarCollapsed, open, onToggle }: NavSectionProps) {
+  const hasActive = section.items.some(item => item.path === activePath);
   const singleItem = section.items.length === 1 ? section.items[0] : null;
   const renderAsDirectLink = !!singleItem && singleItem.title.toLowerCase() === section.title.toLowerCase();
 
@@ -340,6 +343,7 @@ function NavSectionItem({ section, location, sidebarCollapsed, open, onToggle }:
         <div className="px-2 pb-1">
           <Link
             href={singleItem.path}
+            aria-current={hasActive ? 'page' : undefined}
             title={sidebarCollapsed ? singleItem.title : undefined}
             className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
               hasActive
@@ -393,6 +397,7 @@ function NavSectionItem({ section, location, sidebarCollapsed, open, onToggle }:
                   <Link
                     key={item.key}
                     href={item.path}
+                    aria-current={active ? 'page' : undefined}
                     title={sidebarCollapsed ? item.title : undefined}
                     className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
                       active
@@ -664,6 +669,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const platformSections = nonDashboardSections.filter(section => section.key === 'platform');
   const remainingSections = nonDashboardSections.filter(section => section.key !== 'platform');
   const navSections = [HOME_SECTION, ...dashboardSections, ...remainingSections, ...platformSections];
+  const activeTab = workspace?.state.tabs.find(tab => tab.id === workspace.state.activeId);
+  const menuPaths = navSections.flatMap(section => section.items.map(item => item.path));
+  const activeMenuPath = activeWorkspaceNavigationPath(activeTab ? tabPath(activeTab) : location, activeTab?.root, menuPaths);
   const workspaceHomePath = '/home';
   const navigationLabels = JSON.stringify(Object.fromEntries(navSections.flatMap(section => section.items).map(item => [item.path, item.title])));
   useEffect(() => { workspace?.setLabels(JSON.parse(navigationLabels)); }, [navigationLabels, workspace?.setLabels]);
@@ -707,6 +715,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
       const response = await fetch('/api/projects/task-alerts/', { headers: { Authorization: `Token ${token}` } });
       if (!response.ok) return { can_view: false, count: 0, open_count: 0, items: [] };
       return { ...(await response.json()), can_view: true };
+    },
+  });
+  const productUpdate = useQuery({
+    queryKey: ['installation-update-notification', token],
+    enabled: !!token && ['superadmin', 'tenant_admin'].includes(role ?? ''),
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const response = await fetch('/api/platform/installation-updates/', { headers: { Authorization: `Token ${token}` } });
+      if (!response.ok) return null;
+      const body = await response.json();
+      return body?.installation?.authority ? null : body?.available ?? null;
     },
   });
   const systemNotifications = useQuery({
@@ -792,7 +811,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <NavSectionItem
           key={section.key}
           section={section}
-          location={location}
+          activePath={activeMenuPath}
           sidebarCollapsed={collapsed}
           open={collapsed || !collapsedSections.has(section.key)}
           onToggle={() => toggleSection(section.key)}
@@ -891,6 +910,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-3">
+            {productUpdate.data?.version && <Button size="sm" variant="outline" onClick={() => setLocation('/platform/system-updates')} title={`Review update ${productUpdate.data.version}`}>Update available</Button>}
             <ERPHelpDrawer location={location} />
             {taskAlerts.data?.can_view && <Sheet open={taskAlertsOpen} onOpenChange={setTaskAlertsOpen}>
               <Button variant="ghost" size="icon" onClick={() => setTaskAlertsOpen(true)} aria-label="My task reminders" title="My task reminders" className={`relative ${taskAlerts.data.count > 0 ? 'text-destructive' : 'text-muted-foreground'}`}>

@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { Link } from 'wouter';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,7 +16,7 @@ export default function ServicesOverview() {
     <div className="space-y-6">
       <div className="flex items-center justify-between border-b pb-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Projects & Services Pack</h1>
+          <ERPPageTitle className="text-3xl font-bold tracking-tight">Projects & Services Pack</ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">Professional services, project delivery, and milestone billing on top of shared ERP core services.</p>
         </div>
       </div>

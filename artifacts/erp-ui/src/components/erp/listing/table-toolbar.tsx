@@ -140,7 +140,7 @@ export function ERPTableToolbar({
     hasTool(toolsSlot, /Column/i) || hasTool(filterSlot, /Column/i);
   const filters =
     filterSlot ??
-    (table ? (
+    (table && !table.server ? (
       <>
         <label className="grid gap-2 text-sm">
           Column
@@ -329,7 +329,7 @@ export function ERPTableToolbar({
               </PopoverTrigger>
               <PopoverContent
                 align="start"
-                className="erp-toolbar-filter-panel flex max-h-[70vh] w-80 flex-col gap-3 overflow-y-auto p-4"
+                className="erp-toolbar-filter-panel max-h-[75vh] w-[min(36rem,calc(100vw-2rem))] overflow-y-auto p-4"
               >
                 {filters}
               </PopoverContent>

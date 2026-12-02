@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPListingActions } from '@/components/erp/listing/listing-scope';
 import { ERPListingScope, ERPExistingPagination, ERPPageSizeControl, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
@@ -114,7 +115,7 @@ export default function GoodsReceiptsPage() {
     <div className="space-y-6 p-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Goods received</h1>
+          <ERPPageTitle className="text-3xl font-semibold tracking-tight">Goods received</ERPPageTitle>
 <ERPToolbarDock />
           <p className="mt-1 text-sm text-muted-foreground">
             Record deliveries against purchase orders before supplier bills are matched and approved.

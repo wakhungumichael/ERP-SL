@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ListingPagination as Pagination } from '@/components/erp/listing/pagination';
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import { ERPListingScope, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
@@ -382,7 +383,7 @@ export default function VehiclesList() {
       <div className="flex items-start justify-between gap-4 border-b pb-5">
         <div>
           <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.18em] text-primary">Weighbridge</p>
-          <h1 className="text-2xl font-bold tracking-tight">Fleet Registry</h1>
+          <ERPPageTitle className="text-2xl font-bold tracking-tight">Fleet Registry</ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">Manage registered vehicles, customer ownership, and fleet classification.</p>
         </div>
         {canAddVehicle ? <CreateVehicleDialog /> : null}

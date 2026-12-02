@@ -226,11 +226,26 @@ export const STATIC_NAV: NavSection[] = [
     ],
   },
   {
-    key: 'services',
-    title: 'Projects & Services',
+    key: 'projects-tasks',
+    title: 'Projects & Tasks',
     roles: ERP_USERS,
     items: [
-      { key: 'services-overview', title: 'Overview', path: '/services/overview', roles: ERP_USERS },
+      { key: 'projects-overview', title: 'Overview', path: '/projects/overview', roles: ERP_USERS },
+      { key: 'projects', title: 'Projects', path: '/projects', roles: ERP_USERS },
+      { key: 'all-tasks', title: 'All Tasks', path: '/projects/tasks', roles: ERP_USERS },
+      { key: 'my-tasks', title: 'My Tasks', path: '/projects/my-tasks', roles: ERP_USERS },
+    ],
+  },
+  {
+    key: 'records',
+    title: 'EDRMS',
+    roles: ERP_USERS,
+    items: [
+      { key: 'records-home', title: 'My workspace', path: '/records/home', roles: ERP_USERS },
+      { key: 'repository', title: 'Documents', path: '/records', roles: ERP_USERS },
+      { key: 'registry', title: 'Digital registry', path: '/records/registry', roles: ERP_USERS },
+      { key: 'records-governance', title: 'Disposition & holds', path: '/records/governance', roles: ERP_USERS },
+      { key: 'records-configuration', title: 'Records configuration', path: '/records/configuration', roles: ERP_USERS },
     ],
   },
 
@@ -251,6 +266,8 @@ export const STATIC_NAV: NavSection[] = [
       { key: 'plans',            title: 'Subscription Plans',path: '/platform/plans',             roles: SUPERADMIN_UP },
       { key: 'subscriptions',    title: 'Billing Subscriptions', path: '/platform/subscriptions', roles: SUPERADMIN_UP },
       { key: 'licenses',         title: 'Licenses',          path: '/platform/licenses',          roles: SUPERADMIN_UP },
+      { key: 'products',         title: 'Products & Distribution', path: '/platform/products', roles: SUPERADMIN_UP },
+      { key: 'system-updates', title: 'System updates', path: '/platform/system-updates', roles: ADMIN_UP },
       { key: 'integrations',     title: 'Billing Gateways',  path: '/platform/integrations',      roles: SUPERADMIN_UP },
       { key: 'organization-settings', title: 'Organization Settings',  path: '/platform/organization-settings',  roles: ADMIN_UP },
       { key: 'audit-logs',       title: 'Audit Logs',        path: '/platform/audit',             roles: ADMIN_UP },

@@ -1,0 +1,87 @@
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sl_edrms}
+      POSTGRES_USER: ${POSTGRES_USER:-sl_product}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes: ["database:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+  backend:
+    build:
+      context: ../..
+      dockerfile: deployment/products/backend.Dockerfile
+    env_file: ../../.env
+    environment:
+      DB_ENGINE: django.db.backends.postgresql
+      DB_NAME: ${POSTGRES_DB:-sl_edrms}
+      DB_USER: ${POSTGRES_USER:-sl_product}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_HOST: db
+      DB_PORT: "5432"
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      USE_X_FORWARDED_HOST: "1"
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+    volumes: ["records:/app/backend/private_records", "media:/app/backend/media", "static:/app/backend/staticfiles", "license_config:/app/backend/private_config"]
+    command: ["sh", "-c", "python backend/manage.py migrate --noinput && python backend/manage.py collectstatic --noinput && gunicorn --chdir backend SL_ERP.wsgi:application --bind 0.0.0.0:8080 --workers 3 --timeout 120"]
+    restart: unless-stopped
+  worker:
+    build:
+      context: ../..
+      dockerfile: deployment/products/backend.Dockerfile
+    env_file: ../../.env
+    environment:
+      DB_ENGINE: django.db.backends.postgresql
+      DB_NAME: ${POSTGRES_DB:-sl_edrms}
+      DB_USER: ${POSTGRES_USER:-sl_product}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_HOST: db
+      DB_PORT: "5432"
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+    command: ["sh", "-c", "cd backend && celery -A SL_ERP worker --loglevel=info"]
+    volumes: ["records:/app/backend/private_records", "media:/app/backend/media", "license_config:/app/backend/private_config"]
+    depends_on: [backend, redis]
+    restart: unless-stopped
+  beat:
+    build:
+      context: ../..
+      dockerfile: deployment/products/backend.Dockerfile
+    env_file: ../../.env
+    environment:
+      DB_ENGINE: django.db.backends.postgresql
+      DB_NAME: ${POSTGRES_DB:-sl_edrms}
+      DB_USER: ${POSTGRES_USER:-sl_product}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_HOST: db
+      DB_PORT: "5432"
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+    command: ["sh", "-c", "cd backend && celery -A SL_ERP beat --loglevel=info"]
+    depends_on: [backend, redis]
+    restart: unless-stopped
+  frontend:
+    build:
+      context: ../..
+      dockerfile: deployment/products/frontend.Dockerfile
+    ports: ["${HTTP_PORT:-8088}:80"]
+    volumes: ["static:/srv/static:ro", "media:/srv/media:ro"]
+    depends_on: [backend]
+    restart: unless-stopped
+volumes:
+  database:
+  records:
+  media:
+  static:
+  license_config:

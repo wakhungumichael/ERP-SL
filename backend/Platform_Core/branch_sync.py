@@ -1,9 +1,12 @@
 # Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu.
 from Platform_Core.models import Tenant, TenantBranch, OrganizationBranchLink
-from SL_Weighbridge.models import Branch, Company
+from SL_ERP.product import includes_app
 
 
 def ensure_operational_company_for_tenant(tenant: Tenant):
+    if not includes_app("SL_Weighbridge"):
+        return None
+    from SL_Weighbridge.models import Company
     company = Company.objects.filter(tenant=tenant).order_by("id").first()
     if company is None:
         company = Company.objects.filter(tenant__isnull=True, name=tenant.name).order_by("id").first()
@@ -41,6 +44,9 @@ def ensure_operational_company_for_tenant(tenant: Tenant):
 
 
 def sync_tenant_branch_to_operational(tenant_branch: TenantBranch):
+    if not includes_app("SL_Weighbridge"):
+        return None
+    from SL_Weighbridge.models import Branch
     company = ensure_operational_company_for_tenant(tenant_branch.tenant)
     link = OrganizationBranchLink.objects.filter(branch=tenant_branch).select_related('operational_branch').order_by('pk').first()
     branch = (
@@ -91,6 +97,9 @@ def sync_tenant_branches_to_operational(tenant: Tenant):
 
 
 def get_operational_branches_for_tenant(tenant: Tenant):
+    if not includes_app("SL_Weighbridge"):
+        raise ValueError("Operational Weighbridge branches are not installed in this product.")
+    from SL_Weighbridge.models import Branch
     sync_tenant_branches_to_operational(tenant)
     names = list(TenantBranch.objects.filter(tenant=tenant, is_active=True).values_list("name", flat=True))
     return Branch.objects.filter(tenant=tenant, name__in=names).order_by("name")

@@ -1,0 +1,15 @@
+{
+  "adapter": "wia",
+  "device": "REPLACE_WITH_ID_FROM_LIST_DEVICES",
+  "output_directory": "REPLACE_WITH_EXISTING_PRIVATE_SCAN_INBOX",
+  "pages": 1,
+  "output_format": "pdf",
+  "timeout_seconds": 180,
+  "server_url": "https://YOUR_ERP_HOST",
+  "station_key": "REPLACE_WITH_SCOPED_STATION_KEY",
+  "max_job_pages": 50,
+  "wia_show_settings": true,
+  "wia_device_properties": {},
+  "wia_item_properties": {},
+  "sane_options": {}
+}

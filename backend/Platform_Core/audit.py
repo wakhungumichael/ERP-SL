@@ -20,6 +20,25 @@ _auth_registered = False
 _SKIPPED_MODEL_LABELS = {
     "Platform_Core.AuditEventLog",
     "Platform_Core.AuditAccessLog",
+    # Document content and protected snapshots belong in the document-scoped
+    # history. The repository services emit sanitized business audit events.
+    "SL_Records.Document",
+    "SL_Records.DocumentVersion",
+    "SL_Records.DocumentEvent",
+    "SL_Records.LegalHold",
+    "SL_Records.DocumentAccess",
+    "SL_Records.RegistryEntry",
+    "SL_Records.DocumentLink",
+    "SL_Records.SavedSearch",
+    "SL_Records.DocumentSearchIndex",
+    "SL_Records.ScanReceipt",
+    "SL_Records.ScannerStation",
+    "SL_Records.ScanJob",
+    "SL_Records.IntegrationClient",
+    "SL_Records.ExchangeReceipt",
+    "SL_Records.MicrosoftIdentity",
+    "SL_Records.MailImport",
+    "SL_Records.OfficeEditSession",
 }
 _TRACKED_EXTERNAL_MODEL_LABELS = {
     "auth.Group",
@@ -27,7 +46,7 @@ _TRACKED_EXTERNAL_MODEL_LABELS = {
 }
 _SENSITIVE_FIELD_MARKERS = (
     "password", "secret", "token", "api_key", "private_key", "access_key",
-    "refresh_key", "credential", "smtp_",
+    "refresh_key", "credential", "smtp_", "license_key",
 )
 _NOISY_FIELD_NAMES = {"id", "created_at", "updated_at"}
 

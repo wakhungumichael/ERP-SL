@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPListingActions } from '@/components/erp/listing/listing-scope';
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import { ERPListingScope, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
@@ -410,9 +411,9 @@ export default function HRStaff() {
       {/* Header */}
       <div className="flex items-start justify-between gap-4 border-b pb-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <ERPPageTitle className="text-2xl font-bold tracking-tight flex items-center gap-2">
             <Users className="h-6 w-6 text-primary" /> Human Resources
-          </h1>
+          </ERPPageTitle>
           <p className="text-sm text-muted-foreground mt-0.5">
             Staff directory and payroll management
           </p>

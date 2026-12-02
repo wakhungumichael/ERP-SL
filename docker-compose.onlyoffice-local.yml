@@ -1,0 +1,15 @@
+# Local development only. This binds the document server to this computer.
+services:
+  onlyoffice:
+    image: onlyoffice/documentserver:latest
+    restart: unless-stopped
+    env_file:
+      - .local/onlyoffice/server.env
+    environment:
+      NODE_EXTRA_CA_CERTS: /var/www/onlyoffice/Data/certs/onlyoffice.crt
+      # The loopback-only development server retrieves files from the host.
+      ALLOW_PRIVATE_IP_ADDRESS: "true"
+    ports:
+      - "127.0.0.1:8443:443"
+    volumes:
+      - ./.local/onlyoffice/data:/var/www/onlyoffice/Data

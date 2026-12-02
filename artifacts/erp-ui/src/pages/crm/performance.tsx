@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPListingActions } from '@/components/erp/listing/listing-scope';
 import { ERPListingScope, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
@@ -42,7 +43,7 @@ export default function SalesPerformancePage() {
   return <ERPListingScope>{(
     <div className="space-y-4">
       <header className="flex flex-wrap items-end justify-between gap-3 border-b pb-3">
-        <div><h1 className="text-2xl font-semibold tracking-tight">Sales Performance</h1><p className="mt-1 text-sm text-muted-foreground">Pipeline, outcomes and activity completed by sales representative.</p></div>
+        <div><ERPPageTitle className="text-2xl font-semibold tracking-tight">Sales Performance</ERPPageTitle><p className="mt-1 text-sm text-muted-foreground">Pipeline, outcomes and activity completed by sales representative.</p></div>
         <ERPListingActions><div className="flex flex-wrap items-end gap-2"><div><label className="text-[11px] font-medium text-muted-foreground">From</label><Input className="h-8" type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></div><div><label className="text-[11px] font-medium text-muted-foreground">To</label><Input className="h-8" type="date" value={to} onChange={(event) => setTo(event.target.value)} /></div><Select value={owner || 'all'} onValueChange={(value) => setOwner(value === 'all' ? '' : value)}><SelectTrigger className="h-8 w-[170px]"><SelectValue placeholder="All reps" /></SelectTrigger><SelectContent><SelectItem value="all">All reps</SelectItem>{users.map((user: any) => <SelectItem key={user.id} value={String(user.id)}>{user.full_name || user.username}</SelectItem>)}</SelectContent></Select><Button size="sm" onClick={() => setFilters({ from, to, owner })}>Apply</Button></div></ERPListingActions>
       </header>
 <ERPToolbarDock />

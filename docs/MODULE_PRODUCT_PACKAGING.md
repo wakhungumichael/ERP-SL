@@ -1,0 +1,65 @@
+# Distributing individual ERP modules
+
+## Decision
+
+See [central release control and existing installations](CENTRAL_RELEASE_CONTROL.md) for the deployed SaaS authority, Metrix frontend/backend onboarding and preparing images before maintenance.
+
+For SL ERP SaaS, Metrix on premises and KSB QA, see the [server deployment and licensing guide](DEPLOYMENT_SERVERS_AND_LICENSING.md). It distinguishes the verified EDRMS package from the pending Metrix onboarding and explains the optional ONLYOFFICE Docker service.
+
+SaaS superusers can now manage product definitions, dependency selections, a verified release queue and annual licence controls at `/platform/products`. See [SaaS setup and client activation](PRODUCT_INSTALLATION.md#saas-administration-from-the-ui). Arbitrary selections can be saved, but only combinations matching reviewed `edrms` or full `erp` profiles can be built. Other standalone products still need the isolation work below; the UI reports this boundary and blocks their release.
+
+EDRMS can now be exported from the maintained repository with Platform Core and Records, a dedicated fresh-install migration family, selected API routes and a frontend assembled from the selected page dependencies. Module activation remains a separate tenant licensing control.
+
+Keep one maintained source repository and define product profiles. Produce a clean distribution from the selected profile. An `edrms` profile should include the shared core, Records, their API and UI components, and the services needed for the enabled document features. An `erp` profile should include the full suite. Profiles for other products should follow the same process after their dependencies are isolated.
+
+Use `node scripts/package-product.mjs --profile edrms --output output/products/edrms-release` to export, verify and archive a new release. The output excludes other business application directories, their pages, Git history, live credentials and uploaded records. See [installation instructions](PRODUCT_INSTALLATION.md) and [the interoperability contract](PRODUCT_INTEROPERABILITY.md).
+
+## Original dependencies addressed by the product boundary
+
+The table below records the earlier coupling. The implementation selects installed code and routes from `backend/SL_ERP/products.json`, uses a separate standalone migration baseline, guards optional adapters and gives absent local links inert scalar compatibility identifiers. Remote references use the versioned API rather than those local identifiers. The shared core still retains legacy finance utilities and compatibility adapters; this is not a rewrite of every historic core helper.
+
+| Area                        | Evidence                                                                                                                                                            | Effect on an EDRMS only product                                                                                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Backend application loading | `backend/SL_ERP/settings.py` installs all business applications in one fixed list and registers jobs for multiple modules.                                          | Selecting Records in the menu does not stop other modules from loading. Settings and scheduled jobs need to be assembled from the product profile.                        |
+| API routes                  | `backend/SL_ERP/urls.py` includes every module URL configuration.                                                                                                   | Removing source directories breaks imports unless route inclusion is product aware.                                                                                       |
+| Records links               | `backend/SL_Records/models.py`, `DocumentLink`, has real foreign keys to Projects, Project tasks, Project milestones and Ticketing.                                 | Even nullable foreign keys need their target applications. Optional links cannot remain hard model dependencies in the minimal edition.                                   |
+| Migration history           | `backend/SL_Records/migrations/0001_initial.py` depends on Projects and Ticketing migrations.                                                                       | Changing current imports alone is insufficient; a fresh database must have a complete migration graph.                                                                    |
+| Shared branches             | `backend/Platform_Core/models.py`, `OrganizationBranchLink`, references `SL_Weighbridge.Branch`. `backend/Platform_Core/branch_sync.py` imports Weighbridge models. | The current shared core depends on Weighbridge. Branch identity must live in core; legacy operational links belong in an optional bridge.                                 |
+| Shared organization setup   | `backend/Platform_Core/organization_setup.py` imports CRM, HR, Procurement, Sales and Weighbridge models. The platform API imports branch synchronization.          | Provisioning and administration need module registration hooks instead of unconditional business module imports.                                                          |
+| Shared media access         | `backend/Platform_API/media_views.py` references Projects and Weighbridge models.                                                                                   | File access needs module supplied adapters with a core access boundary. Removing modules must not weaken private file checks.                                             |
+| Frontend entry point        | `artifacts/erp-ui/src/App.tsx` imports pages for the complete ERP and defines their routes.                                                                         | Hiding navigation does not ensure excluded code is absent from the delivered browser assets. Generate the selected route imports before building.                         |
+| Container packaging         | `deployment/docker/backend.Dockerfile` uses `COPY . /app`. The frontend build also uses the complete repository as input.                                           | A slim backend currently receives the repository contents allowed by `.dockerignore`. Build a clean, allowlisted staging directory first and use it as the build context. |
+
+These are verified examples, not an exhaustive dependency inventory. Other products can have additional model, import, migration and service dependencies.
+
+## Shared core to retain
+
+Keep authentication, organizations, branches and departments, user membership, roles and permissions, auditing, workflow infrastructure, branding and shared file authorization in the platform core. Retain configuration and licensing capabilities required by the commercial model. Operational finance models that currently live in core should be reviewed separately; their present location does not make them necessary for every product.
+
+Records retains document storage, versions, capture, registry, search, indexing, governance and record access controls. Include document viewing, editing, OCR and external connectors according to the features sold. For example, an edition that offers embedded ONLYOFFICE needs a reachable document server, while Microsoft editing needs its separate account connection.
+
+## Architecture and extension checklist
+
+1. **Define product profiles and module manifests.** Give every module an identifier, its required dependencies, optional integrations, backend app, API routes, frontend entry points, jobs, provisioning hooks and runtime services. Reject unknown modules and unsatisfied dependencies. Dependency resolution must not silently include the rest of the ERP when a client requests Records only.
+2. **Separate optional integration models.** Move Records to Projects and Ticketing links into an optional integration application. Preserve existing links through an explicit data migration and keep visibility checks in the adapter. Avoid replacing foreign keys with unchecked identifiers that bypass organization isolation.
+3. **Remove business dependencies from core startup.** Make `TenantBranch` the common branch identity. Put the Weighbridge bridge behind its module. Register organization defaults, media authorization adapters and jobs only for included modules. Missing optional integrations should disable their features without blocking login or Records.
+4. **Make backend assembly depend on the profile.** Generate or resolve `INSTALLED_APPS`, URL includes, admin registrations and job schedules from the selected modules. Preserve server permission and organization checks. A route or task for an excluded module must not load.
+5. **Plan migration compatibility.** Existing ERP databases need an upgrade path preserving all records and links. Fresh standalone installs need a valid migration graph that does not require excluded apps. Consider a carefully validated squash or dedicated product baseline after the model boundaries are settled. Do not delete or rewrite applied migration history on client databases.
+6. **Make frontend assembly depend on the profile.** Generate selected page imports and route registration before building. Include only the required menu, dashboard widgets, configuration screens, help assets and API clients. Check the actual built files, including source maps and lazy chunks, for excluded code.
+7. **Build an allowlisted export.** Copy approved source files into a new staging directory; never copy the complete repository and then try to delete unwanted modules. Exclude `.git`, local environment files, credentials, database dumps, uploaded documents, backups, output directories, logs and development fixtures. Generate product specific dependencies, startup instructions, containers and an inventory of every delivered file.
+8. **Validate the exported directory itself.** Install dependencies and run checks using only the export. Create an empty database, run migrations, provision an organization, test role assignment and login, and complete capture, preview, version save, search and workflow checks. Verify organization isolation, denied excluded routes, task registration and backup and restore. Scan source archives and all final image layers as well as frontend assets for excluded modules and private data.
+9. **Release from a common source revision.** Tag the master source revision, profile and generated product version together. Rebuild the edition for patches so fixes can flow into every relevant product without manually merging permanent client forks.
+
+## Intended release experience
+
+Updates follow **main code → clean source snapshot → verified package → explicit publication → automatic client check → client-admin approval → operator installation**. The client receives the selected product's new source ZIP and rebuilds its application containers against its existing database and document volumes. Read the [complete release/update procedure](PRODUCT_UPDATES.md), including the one-time transition for release `5`. Annual licence renewal is separate from code updates.
+
+The [administrator user manual](SAAS_PRODUCT_USER_MANUAL.docx) describes selecting a product, queueing a verified release and issuing its annual deployment licence in the SaaS UI. Technical prerequisites are documented in [installation](PRODUCT_INSTALLATION.md).
+
+An operator selects the `edrms` profile and runs the packaging command. The result is a clean source ZIP with an exact file inventory and installation instructions. The generated distribution defaults to its own profile and rejects unrecognized profiles. Backend validation uses a separate database and document storage; frontend validation rejects application imports from the master tree. Other individual product profiles still need their dependency and migration acceptance before distribution is enabled.
+
+Release branches can still be useful for a supported version. A standalone source delivery should be a new export or a separate repository with a clean initial history; it must not expose past commits containing the full ERP. Keep credentials and client data outside every source distribution.
+
+## Present status
+
+The EDRMS product boundary, exporter, verifier, archive command, fresh-install baseline and scoped version 1 Records exchange are implemented. The default full ERP migration history remains intact. Contract tests run against both profiles. No existing production database was converted or migrated as part of this work. Actual hosted TLS, PostgreSQL container deployment, external Office services and automatic business synchronization require separate deployment acceptance.

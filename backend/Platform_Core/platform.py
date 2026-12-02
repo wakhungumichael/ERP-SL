@@ -319,6 +319,10 @@ def build_workspace_navigation(*, user, tenant=None):
 
         items = []
         for item in section.items.filter(is_active=True):
+            if item.route_path == "/platform/products":
+                from django.conf import settings
+                if not user.is_superuser or not settings.SL_PRODUCT_AUTHORITY_ENABLED:
+                    continue
             if has_tenant_context and item.required_module_id and item.required_module.slug not in active_module_slugs:
                 continue
             required_any_permissions = [

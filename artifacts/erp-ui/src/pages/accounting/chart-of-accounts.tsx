@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPListingScope, ERPListingActions, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useState } from 'react';
@@ -213,7 +214,7 @@ export default function ChartOfAccounts() {
     <div className="space-y-6 p-6">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Chart of Accounts</h1>
+        <ERPPageTitle className="text-2xl font-semibold">Chart of Accounts</ERPPageTitle>
         <div className="flex gap-2">
           <Button variant="outline" onClick={handleBootstrap} disabled={bootstrapping}>
             <WandSparkles className="mr-1 h-4 w-4" /> {bootstrapping ? 'Preparing…' : 'Prepare Structure'}

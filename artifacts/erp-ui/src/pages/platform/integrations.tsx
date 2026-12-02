@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useState } from 'react';
 import { useAuth } from '@/context/use-auth';
@@ -254,7 +255,7 @@ export default function Integrations() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Integrations</h1>
+          <ERPPageTitle className="text-2xl font-bold tracking-tight">Integrations</ERPPageTitle>
           <p className="text-xs text-muted-foreground mt-0.5">Third-party services and hardware connections</p>
         </div>
         <Button size="sm" variant="outline" onClick={() => refetch()}><RefreshCw className="h-3.5 w-3.5" /></Button>

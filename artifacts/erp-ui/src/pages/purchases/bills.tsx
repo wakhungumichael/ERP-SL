@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { useSearch } from "wouter";
 import { ERPListingScope, ERPListingActions, ERPExistingPagination, ERPPageSizeControl, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
@@ -470,7 +471,7 @@ export default function BillsPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold">Supplier bills</h1>
+          <ERPPageTitle className="text-2xl font-semibold">Supplier bills</ERPPageTitle>
           <p className="text-sm text-muted-foreground">
             Review received supplier invoices, confirm matching, and move them into payment.
           </p>

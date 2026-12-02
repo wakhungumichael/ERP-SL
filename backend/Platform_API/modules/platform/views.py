@@ -28,7 +28,7 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
-from rest_framework import generics
+from rest_framework import generics, serializers
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.authentication import BasicAuthentication, TokenAuthentication
 from rest_framework import status
@@ -42,6 +42,8 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from Platform_Core.integrations import build_integration_health_snapshot, indicator_source_registry
 from Platform_Core.email import get_tenant_smtp_connection
 from Platform_Core.branch_sync import sync_tenant_branch_to_operational
+from Platform_Core.product_workflows import restrict_items as restrict_product_items, planning_allows
+from SL_ERP.product import includes_app, includes_module
 from Platform_Core.pwa import APP_TENANT_COOKIE, ICON_SIZES, app_name, app_icon_url, app_icon_bytes, manifest_icons
 from Platform_Core.platform import (
     activate_license,
@@ -597,6 +599,7 @@ TENANT_PERMISSION_MODULE_SLUGS = {
     "SL_Inventory": {"inventory"},
     "SL_Ticketing": {"ticketing"},
     "SL_Projects": {"projects-tasks"},
+    "SL_Records": {"records"},
 }
 
 # Invoices currently live in the SL_Weighbridge Django app for historical
@@ -1193,16 +1196,18 @@ class PublicRegistrationAPIView(APIView):
             new_user.groups.add(group)
 
             token, created = Token.objects.get_or_create(user=new_user)
-
-        return success_response(
-            "Account created successfully.",
-            data={
-                "token": token.key,
-                "token_created": created,
-                "user": UserProfileSerializer(new_user).data,
-            },
-            status=status.HTTP_201_CREATED,
-        )
+            # Serialization must succeed before committing the account. Otherwise
+            # an error response can leave an account behind on a failed request.
+            response = success_response(
+                "Account created successfully.",
+                data={
+                    "token": token.key,
+                    "token_created": created,
+                    "user": UserProfileSerializer(new_user).data,
+                },
+                status=status.HTTP_201_CREATED,
+            )
+        return response
 
 
 @method_decorator(csrf_exempt, name="dispatch")
@@ -1984,6 +1989,8 @@ class IsWorkflowConfigurationPermission(BasePermission):
     """Keep workflow design rights in the role system instead of relying on hidden UI controls."""
 
     def has_permission(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            return False
         permission = {
             "GET": "view_workflowdefinition",
             "POST": "add_workflowdefinition",
@@ -2435,10 +2442,11 @@ class WorkflowInboxAPIView(APIView):
             qs = qs.filter(metadata__submitted_by=request.user.id)
         elif scope == "decided":
             qs = qs.filter(acted_by=request.user)
-        from Platform_API.modules.procurement.configuration import restrict_workflow_items
-        qs = restrict_workflow_items(qs, request.user)
-        from Platform_API.modules.budgeting.planning import restrict_planning_items
-        qs = restrict_planning_items(qs, request.user)
+        qs = restrict_product_items(qs, request.user)
+        if item_id := request.query_params.get("item"):
+            if not str(item_id).isdigit():
+                raise ValidationError("Choose a valid review item.")
+            qs = qs.filter(pk=item_id)
         status_value = request.query_params.get("status")
         if status_value and status_value != "all":
             qs = qs.filter(status=status_value)
@@ -2502,10 +2510,7 @@ class WorkflowRecordHistoryAPIView(APIView):
                 qs = qs.filter(tenant=tenant).filter(
                     Q(metadata__submitted_by=request.user.id) | Q(assigned_user=request.user) | Q(assigned_group_id__in=group_ids) | Q(acted_by=request.user)
                 )
-        from Platform_API.modules.procurement.configuration import restrict_workflow_items
-        qs = restrict_workflow_items(qs, request.user)
-        from Platform_API.modules.budgeting.planning import restrict_planning_items
-        qs = restrict_planning_items(qs, request.user)
+        qs = restrict_product_items(qs, request.user)
         return success_response("Workflow history loaded successfully.", data=WorkflowInboxItemSerializer(qs.order_by("created_at"), many=True).data)
 
 
@@ -2530,6 +2535,11 @@ class WorkflowRequirementAPIView(APIView):
         entity_id = request.query_params.get("entity_id")
         if not tenant or not module_slug or not entity_type:
             return success_response("Workflow requirement resolved.", data={"required": False, "binding": None})
+        if module_slug == "records" and entity_type == "document" and str(entity_id or "").isdigit():
+            from SL_Records.models import Document
+            from SL_Records.access import visible_documents
+            if Document.objects.filter(tenant=tenant, pk=entity_id, role_restricted=True).exists() and not visible_documents(request.user).filter(pk=entity_id).exists():
+                raise PermissionDenied("This document is not available to your selected role.")
         bindings = WorkflowEntityBinding.objects.select_related("workflow").filter(
             workflow__tenant=tenant, workflow__is_active=True, workflow__status="published",
             module_slug=module_slug, entity_type=entity_type, is_active=True,
@@ -2551,7 +2561,7 @@ class WorkflowRequirementAPIView(APIView):
             except (TypeError, ValueError):
                 pass
         can_forward = _workflow_forward_allowed(request.user)
-        if module_slug == 'projects-tasks' and entity_type == 'project_task':
+        if includes_app('SL_Projects') and module_slug == 'projects-tasks' and entity_type == 'project_task':
             from Platform_API.modules.projects.views import task_participant_can_forward
             can_forward = can_forward or task_participant_can_forward(request.user, entity_id)
         return success_response(
@@ -2572,8 +2582,9 @@ class WorkflowRequirementAPIView(APIView):
 
 
 def _workflow_actor_can_action(item, user):
-    from Platform_API.modules.budgeting.planning import planning_can_review
-    if not planning_can_review(item, user):
+    if not restrict_product_items(WorkflowInboxItem.objects.filter(pk=item.pk), user).exists():
+        return False
+    if not planning_allows(item, user, review=True):
         return False
     if _is_superadmin(user):
         return True
@@ -2588,8 +2599,9 @@ def _workflow_actor_can_action(item, user):
 
 def _workflow_actor_can_view(item, user):
     """Workflow roles may inspect their assigned document without module list access."""
-    from Platform_API.modules.budgeting.planning import planning_can_view
-    if not planning_can_view(item, user):
+    if not restrict_product_items(WorkflowInboxItem.objects.filter(pk=item.pk), user).exists():
+        return False
+    if not planning_allows(item, user):
         return False
     if _is_superadmin(user):
         return True
@@ -2620,6 +2632,19 @@ def _workflow_subject_summary(item):
             if obj:
                 return {'reference': obj.code, 'fields': {'Name': obj.name, 'Department': obj.department.name if obj.department_id else 'Organization annual budget', 'Period': f'{obj.start_date} to {obj.end_date}', 'Currency': obj.currency, 'Allocated amount': str(total(obj)), 'Department submissions': obj.department_budgets.count()}, 'attachments': []}
 
+    if item.module_slug == "records" and item.entity_type == "document":
+        from SL_Records.models import Document
+        document = Document.objects.filter(pk=item.entity_id, tenant=item.tenant).first()
+        if document:
+            number = (item.metadata or {}).get("records_version")
+            version = document.versions.filter(number=number).first()
+            attachments = [{"name": version.original_name, "url": f"/api/records/documents/{document.pk}/versions/{version.number}/download/", "authenticated": True, "version": version.number}] if version and document.record_status != "disposed" else []
+            return {"reference": document.reference, "fields": {
+                "Title": document.title, "Department": document.department,
+                "Classification": document.classification.code if document.classification_id else "",
+                "Version under review": number, "Confidentiality": document.confidentiality,
+                "Status": document.record_status, **document.metadata,
+            }, "attachments": attachments}
     if item.module_slug == "weighbridge" and item.entity_type == "weighbridge_transaction":
         from SL_Weighbridge.models import Transaction
 
@@ -2698,6 +2723,8 @@ def _workflow_entity_route(binding, entity_id):
         return f"/finance/budgets?budget={entity_id}"
     if binding.entity_type == "procurement_plan":
         return f"/procurement/plans?plan={entity_id}"
+    if binding.module_slug == "records" and binding.entity_type == "document":
+        return f"/records/{entity_id}"
     if binding.module_slug == "weighbridge" and binding.entity_type == "weighbridge_transaction":
         return f"/weighbridge/transactions/{entity_id}"
     if binding.module_slug == "projects-tasks":
@@ -2713,6 +2740,10 @@ def _sync_workflow_entity_state(item, decision, actor):
     from Platform_API.modules.budgeting.planning import PLANNING_ENTITIES, apply_decision
     if item.entity_type in PLANNING_ENTITIES:
         apply_decision(item, decision, actor)
+        return
+    if item.module_slug == "records" and item.entity_type == "document":
+        from SL_Records.services import sync_workflow
+        sync_workflow(item, decision, actor)
         return
     if item.module_slug == "projects-tasks" and item.entity_type in {"project", "project_task"}:
         from SL_Projects.models import Project, ProjectTask
@@ -2807,19 +2838,25 @@ def _append_workflow_history(item, actor, action, comment=""):
 def _notify_workflow_recipients(item, node, message):
     if not node.notify_dashboard:
         return
+    from SL_Records.models import Document
+    classified = item.module_slug == "records" and item.entity_type == "document" and Document.objects.filter(pk=item.entity_id, tenant=item.tenant, role_restricted=True).exists()
+    recipients = _workflow_recipients(node, item.tenant)
+    if classified:
+        from SL_Records.access import can_view_classified
+        recipients = [user for user in recipients if can_view_classified(user, item.tenant)]
     notifications = [
         SystemNotification(
             tenant=item.tenant,
             recipient=user,
             category="workflow",
-            title=f"Approval required: {item.reference or item.title}",
-            message=message,
+            title="Classified document review" if classified else f"Approval required: {item.reference or item.title}",
+            message="A classified document needs review." if classified else message,
             route_path="/workflows/approvals",
             source_type="workflow_inbox",
             source_id=item.id,
             metadata={"workflow_id": item.workflow_id, "node_id": node.id, "entity_type": item.entity_type, "entity_id": item.entity_id},
         )
-        for user in _workflow_recipients(node, item.tenant)
+        for user in recipients
     ]
     if notifications:
         SystemNotification.objects.bulk_create(notifications)
@@ -2928,7 +2965,7 @@ class WorkflowForwardAPIView(APIView):
         from Platform_API.modules.budgeting.planning import PLANNING_ENTITIES, planning_can_submit, submission_record, submission_metadata, budgets_for
         is_planning = entity_type in PLANNING_ENTITIES
         participant_forward = False
-        if module_slug == 'projects-tasks' and entity_type == 'project_task':
+        if includes_app('SL_Projects') and module_slug == 'projects-tasks' and entity_type == 'project_task':
             from Platform_API.modules.projects.views import task_participant_can_forward
             participant_forward = task_participant_can_forward(request.user, request.data.get('entity_id'))
         if is_planning:
@@ -2959,6 +2996,12 @@ class WorkflowForwardAPIView(APIView):
         binding = _binding_for_workflow_event(bindings, trigger_event)
         if not binding:
             raise ValidationError({"detail": "No active workflow is configured for this module record and trigger."})
+        records_document = None
+        if module_slug == "records" and entity_type == "document":
+            from SL_Records.services import prepare_workflow
+            records_document = prepare_workflow(request.user, tenant, entity_id)
+            # Lock the document throughout submission to pin approval to one version.
+            type(records_document).objects.select_for_update().get(pk=records_document.pk)
         if module_slug == "projects-tasks" and entity_type in {"project", "project_task"}:
             from SL_Projects.models import Project, ProjectTask
 
@@ -3000,6 +3043,13 @@ class WorkflowForwardAPIView(APIView):
             metadata.update(submission_metadata(planning_record, entity_type))
             reference = planning_record.code
             title = planning_record.name
+        if records_document:
+            if records_document.role_restricted:
+                reference, title, detail = "Classified document", "Classified document review", "A classified document needs review."
+                metadata = {}
+            metadata["records_version"] = records_document.current_version
+            from SL_Records.workflows import approval_metadata
+            metadata.update(approval_metadata(node, tenant, classified=records_document.role_restricted))
         metadata.update({
             "submitted_by": request.user.id,
             "submitted_role": _active_workflow_role_name(request.user),
@@ -3064,11 +3114,20 @@ class WorkflowInboxSubjectAPIView(APIView):
             raise PermissionDenied("This workflow request does not belong to your organization.")
         if not _workflow_actor_can_view(item, request.user):
             raise PermissionDenied("This workflow request is not assigned to your user or role.")
+        if item.module_slug == "records" and item.entity_type == "document":
+            from SL_Records.access import visible_documents
+            get_object_or_404(visible_documents(request.user), pk=item.entity_id)
         return success_response(
             "Workflow review details loaded.",
             data={
                 "item": WorkflowInboxItemSerializer(item).data,
                 "subject": _workflow_subject_summary(item),
+                "records_review": ({
+                    "required": (item.metadata or {}).get("records_required", 1),
+                    "votes": len((item.metadata or {}).get("records_votes", [])),
+                    "can_delegate": item.status == "pending" and (item.metadata or {}).get("records_required", 1) == 1 and not (item.metadata or {}).get("records_votes"),
+                    "users": [{"id": membership.user_id, "label": membership.user.get_full_name() or membership.user.username} for membership in OrganizationMembership.objects.filter(tenant=item.tenant, is_active=True, user__is_active=True).exclude(user=request.user).select_related("user")],
+                } if item.module_slug == "records" else None),
                 "workflow_history": (item.metadata or {}).get("workflow_history") or [],
                 "current_stage": item.node_definition.name if item.node_definition_id else "Workflow review",
                 "current_role": display_role_name(item.assigned_group.name, item.tenant_id) if item.assigned_group_id else (
@@ -3097,6 +3156,31 @@ class WorkflowInboxActionAPIView(APIView):
             raise PermissionDenied("This approval is not assigned to your user or role.")
 
         decision = str(request.data.get("decision") or "approve").lower()
+        if decision == "delegate" and item.module_slug == "records" and item.entity_type == "document":
+            from SL_Records.models import Document
+            document = Document.objects.select_for_update().get(pk=item.entity_id, tenant=item.tenant)
+            if (item.metadata or {}).get("records_required", 1) > 1 or (item.metadata or {}).get("records_votes"):
+                raise ValidationError("Delegate only an unvoted single-approval review stage.")
+            comment = str(request.data.get("comment") or "").strip()
+            if not comment:
+                raise ValidationError({"comment": "Explain this delegation."})
+            delegate_id = serializers.IntegerField(min_value=1).run_validation(request.data.get("user_id"))
+            delegate = get_object_or_404(OrganizationMembership, tenant=item.tenant, user_id=delegate_id, is_active=True).user
+            if not delegate.is_active or delegate.pk == request.user.pk:
+                raise ValidationError("Choose another active organization officer.")
+            if document.role_restricted:
+                from SL_Records.access import can_view_classified
+                if not can_view_classified(delegate, item.tenant):
+                    raise ValidationError("The delegate must select a role with classified document permission.")
+            item.assigned_user = delegate
+            item.assigned_group = None
+            item.metadata = {**(item.metadata or {}), "records_approvers": [delegate.pk], "records_required": 1}
+            _append_workflow_history(item, request.user, "delegated", comment)
+            item.save()
+            SystemNotification.objects.create(tenant=item.tenant, recipient=delegate, category="workflow", title="Delegated classified review" if document.role_restricted else f"Delegated review: {item.reference}", message="A classified document needs review." if document.role_restricted else comment, route_path=item.route_path)
+            from SL_Records.services import event
+            event(document, request.user, "workflow_delegated", comment)
+            return success_response("Review delegated.", data=WorkflowInboxItemSerializer(item).data)
         if decision not in {"approve", "reject", "defer", "resume", "comment"}:
             raise ValidationError({"decision": "Use approve, reject, defer, resume, or comment."})
         comment = str(request.data.get("comment") or request.data.get("reason") or "").strip()
@@ -3149,6 +3233,12 @@ class WorkflowInboxActionAPIView(APIView):
                 )
             return success_response("Workflow item rejected.", data=WorkflowInboxItemSerializer(item).data)
 
+        if item.module_slug == "records" and item.entity_type == "document":
+            from SL_Records.workflows import record_vote
+            if not record_vote(item, request.user, comment):
+                _append_workflow_history(item, request.user, "approved_vote", comment)
+                item.save(update_fields=["metadata", "updated_at"])
+                return success_response("Approval recorded; additional approvers are required.", data=WorkflowInboxItemSerializer(item).data)
         next_node = _workflow_next_actionable_node(item)
         if not next_node:
             _sync_workflow_entity_state(item, "complete", request.user)
@@ -3157,6 +3247,12 @@ class WorkflowInboxActionAPIView(APIView):
         item.save(update_fields=["status", "acted_by", "acted_at", "metadata", "updated_at"])
         log_business_event(event_group="workflow", event_type="approved" if next_node else "completed", tenant=item.tenant, actor=request.user, obj=item, note=f"{item.reference or item.title} approved.")
         if next_node:
+            next_metadata = {**(item.metadata or {}), "previous_inbox_item_id": item.id}
+            if item.module_slug == "records" and item.entity_type == "document":
+                from SL_Records.workflows import approval_metadata
+                from SL_Records.models import Document
+                classified = Document.objects.filter(pk=item.entity_id, tenant=item.tenant, role_restricted=True).exists()
+                next_metadata.update(approval_metadata(next_node, item.tenant, classified=classified))
             next_item = WorkflowInboxItem.objects.create(
                 tenant=item.tenant,
                 workflow=item.workflow,
@@ -3172,7 +3268,7 @@ class WorkflowInboxActionAPIView(APIView):
                 assigned_group=next_node.approval_group,
                 assigned_user=next_node.assigned_user,
                 quick_actions=["approve", "reject"],
-                metadata={**(item.metadata or {}), "previous_inbox_item_id": item.id},
+                metadata=next_metadata,
             )
             _sync_workflow_entity_state(next_item, "in_progress", request.user)
             _notify_workflow_recipients(next_item, next_node, f"{item.reference or item.title} is awaiting {next_node.name}.")

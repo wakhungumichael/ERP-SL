@@ -21,6 +21,9 @@ CATALOG = [
     {'key': 'demo_masters', 'name': 'Optional demo master data', 'description': 'Clearly marked sample customers, suppliers, products and services.'},
     {'key': 'project_samples', 'name': 'Optional demo projects', 'description': 'Sample projects, tasks, milestones and follow-ups assigned to existing organization members.'},
 ]
+from SL_ERP.product import includes_app, includes_module
+if not includes_app("SL_Weighbridge"):
+    CATALOG = [entry for entry in CATALOG if entry["key"] == "workflows"]
 
 
 def fingerprint(obj):
@@ -32,12 +35,15 @@ def fingerprint(obj):
 def import_setup(tenant, actor, selections, *, publish=True, dry_run=False):
     from django.contrib.auth.models import Group, Permission
     from Platform_Core.accounting import DEFAULT_ACCOUNT_MATRIX, DEFAULT_JOURNALS
-    from SL_CRM.models import Supplier
-    from SL_HR.models import HRPolicy
-    from SL_Procurement.models import ApprovalMatrix, ProcurementPolicy
-    from SL_Procurement.management.commands.seed_procurement_approval_matrix import DEFAULT_RULES
-    from SL_Sales.models import Product
-    from SL_Weighbridge.models import Customer
+    if 'approval_rules' in selections:
+        from SL_Procurement.models import ApprovalMatrix, ProcurementPolicy
+        from SL_Procurement.management.commands.seed_procurement_approval_matrix import DEFAULT_RULES
+    if 'hr_defaults' in selections:
+        from SL_HR.models import HRPolicy
+    if 'demo_masters' in selections:
+        from SL_CRM.models import Supplier
+        from SL_Sales.models import Product
+        from SL_Weighbridge.models import Customer
     from Platform_Core.management.commands.seed_workflows import Command as WorkflowSeeder
 
     Tenant.objects.select_for_update().get(pk=tenant.pk)

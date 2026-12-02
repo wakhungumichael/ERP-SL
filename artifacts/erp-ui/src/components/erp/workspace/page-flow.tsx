@@ -5,11 +5,14 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
 } from "react";
-import { ArrowLeft, ArrowRight, ChevronRight } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useWorkspace, useWorkspaceTab } from "@/context/workspace-context";
 
@@ -24,41 +27,67 @@ type PageFlow = {
   remove: (id: string) => void;
   change: (id: string) => void;
   close: (id: string) => void;
+  registerHeading: (
+    id: string,
+    node: HTMLElement,
+    pageId?: string,
+    backHref?: string,
+  ) => void;
+  removeHeading: (id: string) => void;
 };
 const PageFlowContext = createContext<PageFlow | null>(null);
 export const usePageFlow = () => useContext(PageFlowContext);
-function PageHost({
-  page,
-  active,
-  onChange,
+
+/** The history controls sit beside the current page title, including page forms. */
+export function WorkspacePageNavigationTarget({
+  pageId,
+  backHref,
 }: {
-  page: RecordPage;
-  active: boolean;
-  onChange: () => void;
+  pageId?: string;
+  backHref?: string;
 }) {
+  const flow = usePageFlow();
+  const id = useId();
+  const [node, setNode] = useState<HTMLSpanElement | null>(null);
+  useLayoutEffect(() => {
+    if (!node) return;
+    flow?.registerHeading(id, node, pageId, backHref);
+    return () => flow?.removeHeading(id);
+  }, [id, node, pageId, backHref, flow?.registerHeading, flow?.removeHeading]);
+  return flow ? (
+    <span ref={setNode} className="erp-heading-navigation" />
+  ) : null;
+}
+function PageHost({ page, active }: { page: RecordPage; active: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const host = ref.current!;
     host.appendChild(page.node);
     return () => {
       if (host.contains(page.node)) host.removeChild(page.node);
     };
   }, [page.node]);
-  return (
-    <div
-      ref={ref}
-      hidden={!active}
-      data-workspace-page-host
-      onChange={onChange}
-      onInput={onChange}
-    />
-  );
+  return <div ref={ref} hidden={!active} data-workspace-page-host />;
 }
 export function WorkspacePageFlow({ children }: { children: ReactNode }) {
   const workspace = useWorkspace()!;
   const view = useWorkspaceTab()!;
-  const tab = workspace.state.tabs.find((entry) => entry.id === view.id)!;
   const [pages, setPages] = useState<RecordPage[]>([]);
+  const [headings, setHeadings] = useState<
+    Array<{ id: string; node: HTMLElement; pageId?: string; backHref?: string }>
+  >([]);
+  const registerHeading = useCallback(
+    (id: string, node: HTMLElement, pageId?: string, backHref?: string) => {
+      setHeadings((previous) => [
+        ...previous.filter((heading) => heading.id !== id),
+        { id, node, pageId, backHref },
+      ]);
+    },
+    [],
+  );
+  const removeHeading = useCallback((id: string) => {
+    setHeadings((previous) => previous.filter((heading) => heading.id !== id));
+  }, []);
   const currentPages = useRef(pages);
   currentPages.current = pages;
   const dirty = useRef(new Set<string>());
@@ -106,56 +135,83 @@ export function WorkspacePageFlow({ children }: { children: ReactNode }) {
     [workspace.markDirty, view.id],
   );
   const context = useMemo(
-    () => ({ add, remove, change, close }),
-    [add, remove, change, close],
+    () => ({ add, remove, change, close, registerHeading, removeHeading }),
+    [add, remove, change, close, registerHeading, removeHeading],
   );
   const active = pages[pages.length - 1];
+  useEffect(() => {
+    if (!active || !view.active) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // Pickers/command palettes handle their own first Escape. A removed
+      // form control can leave focus on body, so page return also works there.
+      if (
+        document.querySelector(
+          '[role="dialog"][data-state="open"], [role="menu"][data-state="open"], [role="listbox"][data-state="open"]',
+        )
+      )
+        return;
+      event.preventDefault();
+      close(active.id);
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [active?.id, view.active, close]);
+  const heading = headings.find((entry) => entry.pageId === active?.id);
+  const scroller = useRef<HTMLDivElement>(null);
+  const scrollPositions = useRef(new Map<string, number>());
+  const pageKey = active?.id || "base";
+  useLayoutEffect(() => {
+    if (scroller.current)
+      scroller.current.scrollTop = scrollPositions.current.get(pageKey) || 0;
+  }, [pageKey]);
+  const parentTitle =
+    pages.length > 1
+      ? pages[pages.length - 2].title
+      : workspace.title(view.path);
+  const navigation =
+    active || heading?.backHref ? (
+      <nav
+        className="erp-page-history"
+        aria-label="Page navigation"
+        data-workspace-page-navigation
+      >
+        <Button
+          data-workspace-history-action
+          type="button"
+          variant="ghost"
+          aria-label="Back"
+          title={active ? `Back to ${parentTitle}` : "Back to list"}
+          onClick={() =>
+            active
+              ? close(active.id)
+              : heading?.backHref &&
+                workspace.navigate(view.id, heading.backHref)
+          }
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back
+        </Button>
+      </nav>
+    ) : null;
   return (
     <PageFlowContext.Provider value={context}>
       <div className="flex h-full min-h-0 flex-col">
+        {heading ? (
+          createPortal(navigation, heading.node)
+        ) : navigation ? (
+          <div className="erp-page-history-fallback">
+            {navigation}
+            <span>{active?.title || workspace.title(view.path)}</span>
+          </div>
+        ) : null}
         <div
-          className="flex min-h-10 shrink-0 items-center gap-2 border-b bg-card px-3 text-xs text-muted-foreground"
-          data-workspace-page-navigation
-        >
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="h-7 w-7"
-            aria-label="Previous page"
-            title="Previous page"
-            disabled={!active && tab.cursor === 0}
-            onClick={() =>
-              active ? close(active.id) : workspace.travel(tab.id, -1)
-            }
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="h-7 w-7"
-            aria-label="Next page"
-            title="Next page"
-            disabled={!!active || tab.cursor >= tab.history.length - 1}
-            onClick={() => workspace.travel(tab.id, 1)}
-          >
-            <ArrowRight className="h-4 w-4" />
-          </Button>
-          <span className="truncate">{workspace.title(tab.root)}</span>
-          {active ? (
-            <>
-              <ChevronRight className="h-3 w-3 shrink-0" />
-              <span className="truncate font-medium text-foreground">
-                {active.title}
-              </span>
-            </>
-          ) : null}
-        </div>
-        <div
-          className="min-h-0 flex-1 overflow-auto p-3 md:p-4"
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-3 md:p-4"
           data-workspace-scroll
+          ref={scroller}
+          onScroll={(event) =>
+            scrollPositions.current.set(pageKey, event.currentTarget.scrollTop)
+          }
         >
           <div hidden={!!active} className="erp-workspace w-full">
             {children}
@@ -165,7 +221,6 @@ export function WorkspacePageFlow({ children }: { children: ReactNode }) {
               key={page.id}
               page={page}
               active={page.id === active?.id}
-              onChange={() => change(page.id)}
             />
           ))}
         </div>

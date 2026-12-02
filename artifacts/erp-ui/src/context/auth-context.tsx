@@ -86,7 +86,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const rawUser = user as Record<string, unknown> | null | undefined;
   const queriedUser = (rawUser?.data as Record<string, unknown> | undefined) ?? rawUser ?? null;
-  const unwrappedUser = queriedUser ?? cachedUser;
+  const unwrappedUser = token ? (queriedUser ?? (error ? null : cachedUser)) : null;
 
   const role = useMemo(
     () => detectRole(unwrappedUser as Parameters<typeof detectRole>[0]),
@@ -132,8 +132,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
+    const synchronizeSession = (event: StorageEvent) => {
+      if (event.key !== 'sl-erp-token' && event.key !== null) return;
+      setCachedUser(null);
+      queryClient.clear();
+      setTokenState(localStorage.getItem('sl-erp-token'));
+    };
+    window.addEventListener('storage', synchronizeSession);
+    return () => window.removeEventListener('storage', synchronizeSession);
+  }, [queryClient]);
+
+  useEffect(() => {
     if (!token || isLoading) return;
-    if (authErrorStatus === 401) {
+    if (authErrorStatus === 401 || authErrorStatus === 403) {
       const loginUser = unwrappedUser;
       clearToken();
       redirectToLogin('expired', loginUser);
@@ -189,7 +200,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         token,
         user: unwrappedUser,
         role,
-        isAuthenticated: !!token,
+        isAuthenticated: !!token && !!queriedUser && !error,
         isLoading,
         authErrorStatus,
         setToken,

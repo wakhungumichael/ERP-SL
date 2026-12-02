@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import net from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
+import test from "node:test";
+import { checkPort, findPython, parseOptions, supervise } from "./dev.mjs";
+
+async function freePort() {
+  const server = net.createServer();
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  await new Promise((resolve) => server.close(resolve));
+  return port;
+}
+
+async function waitForPort(port) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const listening = await new Promise((resolve) => {
+      const socket = net.connect(port, "127.0.0.1");
+      socket.once("connect", () => {
+        socket.destroy();
+        resolve(true);
+      });
+      socket.once("error", () => resolve(false));
+    });
+    if (listening) return;
+    await delay(50);
+  }
+  throw new Error(`Service on ${port} did not start.`);
+}
+
+const server = (port) => ({
+  name: `fixture ${port}`,
+  command: process.execPath,
+  args: [
+    "-e",
+    `require('node:net').createServer(s=>s.end()).listen(${port},'127.0.0.1')`,
+  ],
+});
+
+test("Python selection supports Windows and Linux virtualenv layouts", () => {
+  assert.match(
+    findPython({
+      platform: "win32",
+      workspace: "/repo",
+      env: {},
+      exists: (candidate) => candidate.endsWith("python.exe"),
+    }),
+    /Scripts[\\/]python.exe$/,
+  );
+  assert.match(
+    findPython({
+      platform: "linux",
+      workspace: "/repo",
+      env: {},
+      exists: (candidate) => candidate.endsWith("bin/python"),
+    }),
+    /\.venv[\\/]bin[\\/]python$/,
+  );
+  assert.equal(
+    findPython({ env: { DEV_PYTHON: "/custom/python" }, exists: () => false }),
+    "/custom/python",
+  );
+  assert.throws(
+    () => findPython({ env: {}, exists: () => false }),
+    /virtual environment not found/,
+  );
+});
+
+test("invalid and conflicting ports fail before launching any service", () => {
+  for (const args of [
+    ["--backend-port", "0"],
+    ["--frontend-port", "65536"],
+    ["--backend-port", "text"],
+    ["--backend-port", "5173"],
+    ["--unknown"],
+  ]) {
+    assert.throws(() => parseOptions(args));
+  }
+  assert.equal(
+    parseOptions(["--backend-port", "8000", "--migrate"]).backendPort,
+    8000,
+  );
+});
+
+test("occupied ports are reported without terminating the existing service", async (t) => {
+  const existing = net.createServer();
+  await new Promise((resolve) => existing.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise((resolve) => existing.close(resolve)));
+  await assert.rejects(
+    checkPort(existing.address().port, "--backend-port"),
+    /unavailable.*--backend-port PORT/,
+  );
+  assert.ok(existing.listening);
+});
+
+test(
+  "stopping the launcher releases both service ports",
+  { timeout: 15000 },
+  async (t) => {
+    const ports = [await freePort(), await freePort()];
+    const runner = supervise(ports.map(server), { log: () => {} });
+    t.after(() => runner.stop());
+    await Promise.all(ports.map(waitForPort));
+    assert.equal(await runner.stop(), 0);
+    assert.equal(await runner.done, 0);
+    await Promise.all(ports.map(checkPort));
+  },
+);
+
+test(
+  "a service failure stops its sibling and preserves the failing exit code",
+  { timeout: 15000 },
+  async (t) => {
+    const port = await freePort();
+    const failing = {
+      name: "failure",
+      command: process.execPath,
+      args: ["-e", "setTimeout(()=>process.exit(7),1000)"],
+    };
+    const runner = supervise([server(port), failing], { log: () => {} });
+    t.after(() => runner.stop());
+    await waitForPort(port);
+    assert.equal(await runner.done, 7);
+    await checkPort(port);
+  },
+);
+
+test(
+  "an exited service's reloader descendants are stopped too",
+  { timeout: 15000 },
+  async (t) => {
+    const port = await freePort();
+    // Keep cleanup independent of the supervisor so a regression cannot leak a fixture.
+    t.after(() => new Promise((resolve) => {
+      const socket = net.connect(port, "127.0.0.1");
+      socket.once("connect", () => socket.end("stop"));
+      socket.once("error", resolve);
+      socket.once("close", resolve);
+    }));
+    const descendant = `const server=require('node:net').createServer(s=>s.once('data',()=>process.exit(0)));server.listen(${port},'127.0.0.1',()=>process.send('ready'))`;
+    const parent = `const child=require('node:child_process').spawn(process.execPath,['-e',${JSON.stringify(descendant)}],{stdio:['ignore','ignore','ignore','ipc'],windowsHide:true});child.once('message',()=>process.exit(7))`;
+    const runner = supervise([{
+      name: "reloader fixture",
+      command: process.execPath,
+      args: ["-e", parent],
+    }], { log: () => {} });
+    t.after(() => runner.stop());
+    assert.equal(await runner.done, 7);
+    await checkPort(port);
+  },
+);

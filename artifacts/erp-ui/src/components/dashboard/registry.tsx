@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -106,9 +107,9 @@ function HeroWidget({ tenantContext }: DashboardWidgetComponentProps) {
           </Badge>
         </div>
         <div className="space-y-2">
-          <h1 className="text-2xl font-black tracking-tight">
+          <ERPPageTitle className="text-2xl font-black tracking-tight">
             {tenantContext.tenantName || "Business workspace"}
-          </h1>
+          </ERPPageTitle>
           <p className="max-w-2xl text-sm text-muted-foreground">
             Monitor operational throughput, payment exposure, and work needing
             attention. Data is limited to your role and assigned branches.

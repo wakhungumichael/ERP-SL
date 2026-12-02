@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Download, Loader2, Minus, Plus } from "lucid
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { apiErrorFromResponse } from "@/lib/api-errors";
+import { DocumentSurface } from "./document-surface";
 
 export function PDFPreviewDialog({ title, url, token, open, onOpenChange, onDownload, downloading = false }: {
   title: string; url: string; token: string | null; open: boolean; onOpenChange: (open: boolean) => void; onDownload: () => void; downloading?: boolean;
@@ -89,9 +90,11 @@ export function PDFPreviewDialog({ title, url, token, open, onOpenChange, onDown
         </div>
         <Button variant="outline" className="gap-2" disabled={downloading} onClick={onDownload}><Download className="h-4 w-4" />{downloading ? "Preparing PDF..." : "Download PDF"}</Button>
       </div>
+      <DocumentSurface className="flex min-h-0 flex-1 flex-col" contentClassName="flex min-h-0 flex-1 flex-col">
       <div ref={viewportRef} className="min-h-0 min-w-0 flex-1 overflow-auto bg-muted/50 p-4">
         {loading ? <div role="status" className="flex h-full items-center justify-center gap-2 text-sm"><Loader2 className="h-5 w-5 animate-spin" />Loading PDF preview...</div> : error ? <div role="alert" className="flex h-full flex-col items-center justify-center gap-4 text-center"><p className="text-sm text-destructive">{error}</p><Button variant="outline" onClick={() => setAttempt(value => value+1)}>Retry preview</Button></div> : pdf ? <canvas ref={canvasRef} role="img" aria-label={`${title}, PDF page ${page}`} className="mx-auto block bg-white shadow" /> : null}
       </div>
+      </DocumentSurface>
     </DialogContent>
   </Dialog>;
 }

@@ -75,6 +75,8 @@ def tenant_or_403(user, message="No organization linked to this account."):
 
 def has_active_permission(user, permission):
     """Check permissions in the active organization and selected role."""
+    if not getattr(user, 'is_authenticated', False) or not getattr(user, 'is_active', False):
+        return False
     if getattr(user, 'is_superuser', False):
         return True
     membership = OrganizationMembership.objects.filter(user=user, is_active=True).order_by('-is_default', 'tenant__name').first()

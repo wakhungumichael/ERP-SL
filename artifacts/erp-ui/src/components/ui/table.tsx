@@ -12,13 +12,25 @@ import { ListingPagination } from "@/components/erp/listing/pagination";
 import { downloadTable, printTable } from "@/lib/table-tools";
 
 type TableProps = React.HTMLAttributes<HTMLTableElement> & {
+  server?: boolean;
   paginate?: boolean;
   toolbar?: boolean;
+  preferenceKey?: string;
+  defaultHiddenColumns?: number[];
 };
 type RowAction = TableController["actions"][number] & { element: HTMLElement };
 const Table = React.forwardRef<HTMLTableElement, TableProps>(
   (
-    { className, children, paginate = true, toolbar = true, ...props },
+    {
+      className,
+      children,
+      paginate = true,
+      toolbar = true,
+      preferenceKey,
+      defaultHiddenColumns = [],
+      server = false,
+      ...props
+    },
     forwardedRef,
   ) => {
     const scope = useListingScope();
@@ -28,7 +40,26 @@ const Table = React.forwardRef<HTMLTableElement, TableProps>(
     const ref = React.useRef<HTMLTableElement | null>(null);
     const selected = React.useRef<HTMLTableRowElement | null>(null);
     const [columns, setColumns] = React.useState<string[]>([]);
-    const [hidden, setHidden] = React.useState<number[]>([]);
+    const [hidden, setHidden] = React.useState<number[]>(() => {
+      try {
+        const stored = preferenceKey && localStorage.getItem(preferenceKey);
+        const value = stored ? JSON.parse(stored) : defaultHiddenColumns;
+        return Array.isArray(value)
+          ? value.filter((n) => Number.isInteger(n) && n >= 0)
+          : [];
+      } catch {
+        return defaultHiddenColumns;
+      }
+    });
+    React.useEffect(() => {
+      if (preferenceKey) {
+        try {
+          localStorage.setItem(preferenceKey, JSON.stringify(hidden));
+        } catch {
+          /* Optional browser storage. */
+        }
+      }
+    }, [preferenceKey, hidden]);
     const [search, setSearch] = React.useState("");
     const [filterColumn, setFilterColumn] = React.useState(0);
     const [filterValue, setFilterValue] = React.useState("");
@@ -173,17 +204,15 @@ const Table = React.forwardRef<HTMLTableElement, TableProps>(
         .split("/")
         .filter(Boolean)
         .filter((value) => !/^\d+$/.test(value));
-      const matches = client
-        .getQueryCache()
-        .findAll({
-          type: "active",
-          predicate: (query) =>
-            words.some((word) =>
-              JSON.stringify(query.queryKey)
-                .toLowerCase()
-                .includes(word.toLowerCase()),
-            ),
-        });
+      const matches = client.getQueryCache().findAll({
+        type: "active",
+        predicate: (query) =>
+          words.some((word) =>
+            JSON.stringify(query.queryKey)
+              .toLowerCase()
+              .includes(word.toLowerCase()),
+          ),
+      });
       return client.invalidateQueries(
         matches.length
           ? { predicate: (query) => matches.includes(query) }
@@ -211,6 +240,7 @@ const Table = React.forwardRef<HTMLTableElement, TableProps>(
     }, [hidden]);
     const controller = React.useMemo<TableController>(
       () => ({
+        server,
         id,
         columns,
         filterColumn,
@@ -227,6 +257,7 @@ const Table = React.forwardRef<HTMLTableElement, TableProps>(
         actions,
       }),
       [
+        server,
         id,
         columns,
         filterColumn,
@@ -355,6 +386,7 @@ const TableHead = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <th
     ref={ref}
+    scope="col"
     className={cn(
       "h-10 px-2 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
       className,

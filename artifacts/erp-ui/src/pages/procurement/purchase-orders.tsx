@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import { ERPListingScope, ERPExistingPagination, ERPPageSizeControl, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
@@ -408,9 +409,9 @@ export default function PurchaseOrders() {
       {/* Header */}
       <div className="flex items-start justify-between gap-4 border-b pb-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <ERPPageTitle className="text-2xl font-bold tracking-tight flex items-center gap-2">
             <ShoppingCart className="h-6 w-6 text-primary" /> Purchase orders
-          </h1>
+          </ERPPageTitle>
           <p className="text-sm text-muted-foreground mt-0.5">Track supplier commitments from draft to delivery.</p>
         </div>
         {!selectedPO ? (

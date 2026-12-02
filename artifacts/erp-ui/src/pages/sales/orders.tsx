@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import { ERPListingScope, ERPListingActions, ERPExistingPagination, ERPPageSizeControl, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
@@ -135,7 +136,7 @@ export default function SalesOrdersPage() {
     <div className="space-y-6 p-6">
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold">Sales Orders</h1>
+          <ERPPageTitle className="text-2xl font-semibold">Sales Orders</ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Track confirmed customer orders, monitor fulfillment, and create invoices at the right time.
           </p>

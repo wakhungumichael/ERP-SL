@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { useSearch } from "wouter";
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import { ERPListingScope, ERPListingActions, ERPExistingPagination, ERPPageSizeControl, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
@@ -317,7 +318,7 @@ export default function Transactions() {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b pb-5">
         <div>
           <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.18em] text-primary">Finance / General Ledger</p>
-          <h1 className="text-2xl font-bold tracking-tight">Journal Entries</h1>
+          <ERPPageTitle className="text-2xl font-bold tracking-tight">Journal Entries</ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Create, review, and post balanced entries that flow into the general ledger.
           </p>

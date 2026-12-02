@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useState } from 'react';
 import { useAuth } from '@/context/use-auth';
@@ -316,7 +317,7 @@ export default function Subscriptions() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Subscriptions</h1>
+          <ERPPageTitle className="text-2xl font-bold tracking-tight">Subscriptions</ERPPageTitle>
           <p className="text-xs text-muted-foreground mt-0.5">Tenant plan enrollments · {allSubs.length} total</p>
         </div>
         <div className="flex gap-2">

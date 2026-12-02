@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/use-auth';
@@ -399,9 +400,9 @@ export default function TransactionDetail({ id }: { id: string }) {
           </Link>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold tracking-tight font-mono">
+              <ERPPageTitle className="text-2xl font-bold tracking-tight font-mono">
                 TX-{String(tx.id).padStart(5, '0')}
-              </h1>
+              </ERPPageTitle>
               <span className={`px-2.5 py-0.5 rounded text-[10px] font-bold tracking-widest uppercase border ${STATUS_STYLE[tx.status] ?? 'bg-secondary border-border'}`}>
                 {tx.status}
               </span>

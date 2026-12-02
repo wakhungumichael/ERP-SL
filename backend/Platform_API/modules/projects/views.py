@@ -836,6 +836,7 @@ class TaskCommentSerializer(serializers.ModelSerializer):
 
 
 class TaskAttachmentSerializer(serializers.ModelSerializer):
+    file = serializers.SerializerMethodField()
     uploaded_by_name = serializers.SerializerMethodField()
     task_number = serializers.CharField(source="task.number", read_only=True)
     task_title = serializers.CharField(source="task.title", read_only=True)
@@ -852,8 +853,14 @@ class TaskAttachmentSerializer(serializers.ModelSerializer):
     def get_source(self, obj):
         return "task"
 
+    def get_file(self, obj):
+        if obj.repository_document_id:
+            return f"/api/records/documents/{obj.repository_document_id}/versions/{obj.repository_document.current_version}/download/"
+        return obj.file.url if obj.file else ""
+
 
 class ProjectDocumentSerializer(serializers.ModelSerializer):
+    file = serializers.SerializerMethodField()
     uploaded_by_name = serializers.SerializerMethodField()
     source = serializers.SerializerMethodField()
 
@@ -867,6 +874,11 @@ class ProjectDocumentSerializer(serializers.ModelSerializer):
 
     def get_source(self, obj):
         return "project"
+
+    def get_file(self, obj):
+        if obj.repository_document_id:
+            return f"/api/records/documents/{obj.repository_document_id}/versions/{obj.repository_document.current_version}/download/"
+        return obj.file.url if obj.file else ""
 
 
 class ProjectMilestoneSerializer(serializers.ModelSerializer):
@@ -1840,8 +1852,10 @@ class ProjectDocumentListAPIView(APIView):
         project = _project_scope(request.user).filter(pk=pk).first()
         if not project:
             return Response({"detail": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
-        project_documents = project.documents.select_related("uploaded_by").all()
-        task_attachments = TaskAttachment.objects.filter(task__in=_task_scope(request.user).filter(project=project)).select_related("task", "uploaded_by").order_by("-created_at")
+        from SL_Records.access import visible_documents
+        accessible = visible_documents(request.user).values("pk")
+        project_documents = project.documents.select_related("uploaded_by", "repository_document").filter(Q(repository_document__isnull=True) | Q(repository_document_id__in=accessible))
+        task_attachments = TaskAttachment.objects.filter(task__project=project, task__in=_task_scope(request.user)).filter(Q(repository_document__isnull=True) | Q(repository_document_id__in=accessible)).select_related("task", "uploaded_by", "repository_document").order_by("-created_at")
         documents = [
             *ProjectDocumentSerializer(project_documents, many=True, context={"request": request}).data,
             *TaskAttachmentSerializer(task_attachments, many=True, context={"request": request}).data,
@@ -1866,10 +1880,13 @@ class ProjectDocumentListAPIView(APIView):
             raise serializers.ValidationError({"file": "Choose a file to upload."})
         if upload.size > self.max_upload_bytes:
             raise serializers.ValidationError({"file": "Files must be 10 MB or smaller."})
+        from SL_Records.project_integration import capture_project_file
+        repository_document, version = capture_project_file(actor=request.user, upload=upload, project=project)
         document = ProjectDocument.objects.create(
+            repository_document=repository_document,
             project=project,
             uploaded_by=request.user,
-            file=upload,
+            file=version.file.name,
             original_name=upload.name[:255],
             content_type=getattr(upload, "content_type", "") or "",
             size_bytes=upload.size,
@@ -1897,6 +1914,22 @@ class ProjectDocumentPreviewAPIView(APIView):
             record = None
         if not record:
             return Response({"detail": "Document not found."}, status=status.HTTP_404_NOT_FOUND)
+        if record.repository_document_id:
+            from SL_Records.access import visible_documents
+            from Platform_API.modules.records.views import DownloadAPIView
+            document = visible_documents(request.user).filter(pk=record.repository_document_id).first()
+            if not document or document.record_status == "disposed":
+                return Response({"detail": "Document not found."}, status=status.HTTP_404_NOT_FOUND)
+            if request.query_params.get("download") == "1":
+                return DownloadAPIView().get(request, document.pk, document.current_version)
+            version = document.versions.filter(number=document.current_version).first()
+            if not version:
+                raise serializers.ValidationError("The stored file is unavailable. Ask an administrator to restore it.")
+            from SL_Records.inspection import inspection_blocker
+            if blocker := inspection_blocker(version):
+                raise serializers.ValidationError(blocker)
+            # Preview through the version's private storage and current filename.
+            return document_preview(version)
         if request.query_params.get("download") == "1":
             try:
                 stream = record.file.open("rb")
@@ -1932,7 +1965,10 @@ class ProjectDocumentDetailAPIView(APIView):
         if not document:
             return Response({"detail": "Project document not found."}, status=status.HTTP_404_NOT_FOUND)
         name = document.original_name
-        if document.file:
+        if document.repository_document_id:
+            from SL_Records.services import event
+            event(document.repository_document, request.user, "project_attachment_unlinked", "Removed the project attachment listing; repository file retained.")
+        elif document.file:
             document.file.delete(save=False)
         document.delete()
         log_business_event(event_group="data_lifecycle", event_type="project_document_removed", tenant=project.tenant, actor=request.user, obj=project, branch=project.branch, note=f"Project document removed: {name}.")
@@ -2531,7 +2567,9 @@ class TaskAttachmentListCreateAPIView(APIView):
         task = _task_scope(request.user).filter(pk=pk).first()
         if not task:
             return Response({"detail": "Task not found."}, status=status.HTTP_404_NOT_FOUND)
-        return _related_records(request, task.attachments.select_related("uploaded_by"), TaskAttachmentSerializer, ("original_name", "uploaded_by__username", "uploaded_by__first_name", "uploaded_by__last_name"), {"created_at", "original_name", "size_bytes"}, "-created_at")
+        from SL_Records.access import visible_documents
+        attachments = task.attachments.select_related("uploaded_by", "repository_document").filter(Q(repository_document__isnull=True) | Q(repository_document_id__in=visible_documents(request.user).values("pk")))
+        return _related_records(request, attachments, TaskAttachmentSerializer, ("original_name", "uploaded_by__username", "uploaded_by__first_name", "uploaded_by__last_name"), {"created_at", "original_name", "size_bytes"}, "-created_at")
 
     def post(self, request, pk):
         _tenant_and_activation(request)
@@ -2545,10 +2583,13 @@ class TaskAttachmentListCreateAPIView(APIView):
             raise serializers.ValidationError({"file": "Choose a file to upload."})
         if upload.size > self.max_upload_bytes:
             raise serializers.ValidationError({"file": "Files must be 10 MB or smaller."})
+        from SL_Records.project_integration import capture_project_file
+        repository_document, version = capture_project_file(actor=request.user, upload=upload, task=task)
         attachment = TaskAttachment.objects.create(
+            repository_document=repository_document,
             task=task,
             uploaded_by=request.user,
-            file=upload,
+            file=version.file.name,
             original_name=upload.name[:255],
             content_type=getattr(upload, "content_type", "") or "",
             size_bytes=upload.size,
@@ -2572,7 +2613,10 @@ class TaskAttachmentDetailAPIView(APIView):
         if not attachment:
             return Response({"detail": "Attachment not found for this task."}, status=status.HTTP_404_NOT_FOUND)
         name = attachment.original_name
-        if attachment.file:
+        if attachment.repository_document_id:
+            from SL_Records.services import event
+            event(attachment.repository_document, request.user, "task_attachment_unlinked", "Removed the task attachment listing; repository file retained.")
+        elif attachment.file:
             attachment.file.delete(save=False)
         attachment.delete()
         log_business_event(event_group="data_lifecycle", event_type="attachment_removed", tenant=task.tenant, actor=request.user, obj=task, branch=task.branch, note=f"Task attachment removed: {name}.")

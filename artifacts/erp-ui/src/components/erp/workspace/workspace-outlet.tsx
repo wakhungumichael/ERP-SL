@@ -1,5 +1,6 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 /* Copyright (c) 2026 Siakora Labs Limited. */
-import { useCallback, useState, type ReactNode } from "react";
+import { memo, useCallback, useState, type ReactNode } from "react";
 import { Router } from "wouter";
 import {
   useWorkspace,
@@ -35,11 +36,11 @@ function RouteAccess({ children }: { children: ReactNode }) {
   if (!access.allowed)
     return (
       <div className="mx-auto my-10 max-w-xl rounded-xl border bg-card p-6">
-        <h1 className="text-xl font-semibold">
+        <ERPPageTitle className="text-xl font-semibold">
           {access.reason === "module"
             ? "This module is not active for your organization."
             : "Your current role does not have access to this page."}
-        </h1>
+        </ERPPageTitle>
         <Button className="mt-4" onClick={() => navigate("/home")}>
           Return Home
         </Button>
@@ -65,7 +66,7 @@ function useTabLocation(): [
 function useTabSearch() {
   return useWorkspaceTab()!.path.split("?").slice(1).join("?");
 }
-function WindowView({
+const WindowView = memo(function WindowView({
   tab,
   children,
   active,
@@ -76,7 +77,18 @@ function WindowView({
 }) {
   const path = tabPath(tab);
   const [visited, setVisited] = useState([path]);
-  if (!visited.includes(path)) setVisited([...visited, path]);
+  // Query changes belong to the same page. Caching a page for every search,
+  // filter or selected tab duplicates forms and replays stale navigation effects.
+  const pathname = path.split("?")[0];
+  const existing = visited.findIndex(
+    (route) => route.split("?")[0] === pathname,
+  );
+  const routes =
+    existing < 0
+      ? [...visited, path]
+      : visited.map((route, index) => (index === existing ? path : route));
+  if (routes.some((route, index) => route !== visited[index]))
+    setVisited(routes);
   return (
     <section
       id={`workspace-panel-${tab.id}`}
@@ -86,9 +98,9 @@ function WindowView({
       className="h-full min-h-0"
       data-workspace-tab-panel={tab.id}
     >
-      {visited.map((route) => (
+      {routes.map((route) => (
         <WorkspaceTabContext.Provider
-          key={route}
+          key={route.split("?")[0]}
           value={{ id: tab.id, path: route, active: active && route === path }}
         >
           <div hidden={route !== path} className="h-full min-h-0">
@@ -104,7 +116,7 @@ function WindowView({
       ))}
     </section>
   );
-}
+});
 export function WorkspaceOutlet({ children }: { children: ReactNode }) {
   const workspace = useWorkspace()!;
   return (

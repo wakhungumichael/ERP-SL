@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useCallback, useMemo, useState } from 'react';
 import { Bell, CalendarDays, CheckSquare2, ChevronDown, LayoutGrid, RotateCcw, Settings2 } from 'lucide-react';
@@ -126,7 +127,7 @@ export default function Dashboard() {
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-primary/10 p-3"><LayoutGrid className="h-6 w-6 text-primary" /></div>
           <div>
-            <h1 className="text-2xl font-bold">{tenantContext.tenantName}</h1>
+            <ERPPageTitle className="text-2xl font-bold">{tenantContext.tenantName}</ERPPageTitle>
             <p className="mt-1 text-sm text-muted-foreground">Your assigned work and notifications.</p>
           </div>
         </div>
@@ -164,7 +165,7 @@ export default function Dashboard() {
         <div className="flex flex-wrap items-center gap-2">
           <Badge className="bg-primary/10 text-primary hover:bg-primary/10">Business performance</Badge>
         </div>
-        <h1 className="mt-3 text-2xl font-black tracking-tight">{greeting(tenantContext.branding.timezone)}, {tenantContext.displayName || tenantContext.tenantName}</h1>
+        <ERPPageTitle className="mt-3 text-2xl font-black tracking-tight">{greeting(tenantContext.branding.timezone)}, {tenantContext.displayName || tenantContext.tenantName}</ERPPageTitle>
         <p className="mt-1 text-sm text-muted-foreground">Live operational, collection, and workflow signals for your current role.</p>
       </div>
       <div className="flex items-center gap-3">

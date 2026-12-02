@@ -1,4 +1,5 @@
 import path from 'path';
+import { readFileSync } from 'fs';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
@@ -52,6 +53,9 @@ export default defineConfig({
   },
   server: {
     port,
+    ...(process.env.VITE_LOCAL_HTTPS_CERT && process.env.VITE_LOCAL_HTTPS_KEY ? {
+      https: { cert: readFileSync(process.env.VITE_LOCAL_HTTPS_CERT), key: readFileSync(process.env.VITE_LOCAL_HTTPS_KEY) },
+    } : {}),
     strictPort: true,
     host: '0.0.0.0',
     allowedHosts: true,

@@ -33,6 +33,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiErrorFromResponse } from "@/lib/api-errors";
 import { hasPermission } from "@/lib/permissions";
 import { RecordAuditTrail } from "@/components/audit/record-audit-trail";
+import { LinkedRecords } from "@/pages/records/linked-records";
 
 import { ProjectTeamRegister } from "@/components/projects/related-register";
 
@@ -1120,6 +1121,7 @@ export default function ProjectDetail({ id }: { id: string }) {
               </section>
             </TabsContent>
             <TabsContent value="documents">
+              <LinkedRecords project={id} />
               <section className="space-y-4 rounded-lg border bg-card p-4 sm:p-5">
                 <div>
                   <h2 className="font-semibold">Project documents</h2>

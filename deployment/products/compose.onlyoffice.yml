@@ -1,0 +1,23 @@
+# Optional addition to compose.yml. Put a trusted HTTPS reverse proxy in front
+# of the loopback HTTP listener. See docs/DEPLOYMENT_SERVERS_AND_LICENSING.md.
+services:
+  onlyoffice:
+    image: ${ONLYOFFICE_IMAGE:?Set ONLYOFFICE_IMAGE to an approved tested tag or digest}
+    restart: unless-stopped
+    environment:
+      JWT_ENABLED: "true"
+      JWT_SECRET: ${RECORDS_ONLYOFFICE_JWT_SECRET:?Set the same Office JWT secret used by EDRMS}
+      JWT_HEADER: Authorization
+      ALLOW_PRIVATE_IP_ADDRESS: "true"
+      ALLOW_META_IP_ADDRESS: "false"
+    ports:
+      - "${ONLYOFFICE_BIND_ADDRESS:-127.0.0.1}:${ONLYOFFICE_HTTP_PORT:-8090}:80"
+    volumes:
+      - onlyoffice_data:/var/www/onlyoffice/Data
+      - onlyoffice_logs:/var/log/onlyoffice
+      - onlyoffice_lib:/var/lib/onlyoffice
+
+volumes:
+  onlyoffice_data:
+  onlyoffice_logs:
+  onlyoffice_lib:

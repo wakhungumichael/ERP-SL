@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useState } from 'react';
 import { useAuth } from '@/context/use-auth';
@@ -228,7 +229,7 @@ function PlanModulesDialog({ open, onClose, plan }: { open: boolean; onClose: ()
   });
 
   const allModules: any[] = allModulesData?.results ?? [];
-  const eligibleModules = allModules.filter((mod) => mod.scope !== 'platform_admin');
+  const eligibleModules = allModules.filter((mod) => mod.is_active && mod.scope !== 'platform_admin');
   const planModules: any[] = planModulesData?.results ?? [];
   const enabledIds = new Set(planModules.filter(pm => pm.is_enabled).map(pm => pm.module?.id ?? pm.module));
 
@@ -358,7 +359,7 @@ export default function Plans() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Subscription Plans</h1>
+          <ERPPageTitle className="text-2xl font-bold tracking-tight">Subscription Plans</ERPPageTitle>
           <p className="text-xs text-muted-foreground mt-0.5">Define pricing tiers, limits, and included modules</p>
         </div>
         <div className="flex gap-2">

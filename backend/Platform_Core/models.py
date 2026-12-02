@@ -768,6 +768,68 @@ class LicenseKey(TimeStampedModel):
         return f"{self.tenant.name} - {self.license_key}"
 
 
+class ProductDefinition(TimeStampedModel):
+    """SaaS catalogue; module selections are resolved again before every build."""
+    code = models.SlugField(max_length=80, unique=True)
+    name = models.CharField(max_length=150)
+    modules = models.JSONField(default=list)
+    auto_issue = models.BooleanField(default=False)
+    renewal_mode = models.CharField(max_length=12, choices=[("manual", "Manual"), ("automatic", "Automatic")], default="manual")
+    validation_mode = models.CharField(max_length=12, choices=[("online", "Online"), ("offline", "Offline")], default="online")
+    offline_grace_days = models.PositiveSmallIntegerField(default=3)
+
+    class Meta:
+        ordering = ["name"]
+
+
+class ProductRelease(TimeStampedModel):
+    uid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    product = models.ForeignKey(ProductDefinition, on_delete=models.PROTECT, related_name="releases")
+    version = models.CharField(max_length=80)
+    modules = models.JSONField(default=list)
+    profile = models.CharField(max_length=80)
+    policy = models.JSONField(default=dict)
+    tenant = models.ForeignKey(Tenant, on_delete=models.PROTECT)
+    deployment_id = models.UUIDField()
+    requested_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    source_revision = models.CharField(max_length=64)
+    status = models.CharField(max_length=12, choices=[(s, s.title()) for s in ("queued", "building", "succeeded", "failed")], default="queued")
+    archive_sha256 = models.CharField(max_length=64, blank=True)
+    archive_bytes = models.PositiveBigIntegerField(default=0)
+    failure = models.CharField(max_length=250, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    release_notes = models.TextField(blank=True)
+    published_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["product", "version"], name="product_release_version_unique")]
+
+
+class ProductEntitlement(TimeStampedModel):
+    license = models.OneToOneField(LicenseKey, on_delete=models.PROTECT, related_name="product_entitlement")
+    release = models.ForeignKey(ProductRelease, on_delete=models.PROTECT, related_name="entitlements")
+    product = models.ForeignKey(ProductDefinition, on_delete=models.PROTECT)
+    deployment_id = models.UUIDField(unique=True)
+    modules = models.JSONField(default=list)
+    validation_mode = models.CharField(max_length=12, choices=[("online", "Online"), ("offline", "Offline")])
+    renewal_mode = models.CharField(max_length=12, choices=[("manual", "Manual"), ("automatic", "Automatic")], default="manual")
+    revision = models.PositiveIntegerField(default=1)
+    renewal_operations = models.JSONField(default=list)
+    reported_release = models.ForeignKey(ProductRelease, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="reported_installations")
+    last_update_check_at = models.DateTimeField(null=True, blank=True)
+
+
+class ProductUpdateState(models.Model):
+    """Installation-wide update notice; downloaded is never reported as installed."""
+    checked_at = models.DateTimeField(null=True, blank=True)
+    available = models.JSONField(default=dict)
+    error = models.CharField(max_length=250, blank=True)
+    approved_release = models.UUIDField(null=True, blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+
+
 class TenantModuleActivation(TimeStampedModel):
     STATUS_CHOICES = [
         ("enabled", "Enabled"),
@@ -2010,4 +2072,8 @@ class Department(models.Model):
 class OrganizationBranchLink(models.Model):
     """Stable identity for legacy operational branch references."""
     branch = models.ForeignKey(TenantBranch, on_delete=models.CASCADE, related_name='operational_links')
-    operational_branch = models.OneToOneField('SL_Weighbridge.Branch', on_delete=models.CASCADE, related_name='organization_link')
+    if 'SL_Weighbridge' in settings.SL_PRODUCT_APPS:
+        operational_branch = models.OneToOneField('SL_Weighbridge.Branch', on_delete=models.CASCADE, related_name='organization_link')
+    else:
+        # Legacy bridge identifiers have no local business model in this product.
+        operational_branch_id = models.PositiveBigIntegerField(unique=True)

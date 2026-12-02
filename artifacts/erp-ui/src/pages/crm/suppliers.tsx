@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import { ERPListingScope, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
@@ -43,7 +44,7 @@ export default function SuppliersPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between border-b pb-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Suppliers</h1>
+          <ERPPageTitle className="text-3xl font-bold tracking-tight">Suppliers</ERPPageTitle>
           <p className="text-sm text-muted-foreground mt-1">Manage the suppliers and vendors your business buys from.</p>
         </div>
         <AddSupplierDialog />

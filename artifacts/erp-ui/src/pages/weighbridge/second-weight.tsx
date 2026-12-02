@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import { ERPListingScope, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
@@ -160,7 +161,7 @@ export default function SecondWeightPage() {
           <Scale className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
         </div>
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Second Weight</h1>
+          <ERPPageTitle className="text-2xl font-bold tracking-tight">Second Weight</ERPPageTitle>
           <p className="text-sm text-muted-foreground">Search by plate — system matches the pending first weight automatically</p>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import PlanningWorkspace from "@/pages/budgeting/planning";
+import { useMemo } from "react";
 import SharedDocument from "@/pages/public/shared-document";
 import MyPayslips from "@/pages/hr/my-payslips";
 import ProjectSettingsPage from "@/pages/projects/settings";
@@ -23,6 +24,7 @@ import WorkspaceHome from "@/pages/home";
 import { AuthProvider } from "@/context/auth-context";
 
 import { useAuth } from "@/context/use-auth";
+import { isPublicRoute, signInPath } from "@/lib/auth-navigation";
 import type { AppRole } from "@/lib/roles";
 import { CAN_VIEW_REPORTS_WORKSPACE } from "@/lib/roles";
 import Login from "@/pages/login";
@@ -64,6 +66,8 @@ import Modules from "@/pages/platform/modules";
 import Plans from "@/pages/platform/plans";
 import Subscriptions from "@/pages/platform/subscriptions";
 import Licenses from "@/pages/platform/licenses";
+import Products from "@/pages/platform/products";
+import SystemUpdates from "@/pages/platform/system-updates";
 import Integrations from "@/pages/platform/integrations";
 import Workspace from "@/pages/platform/workspace";
 import WorkflowCenter from "@/pages/platform/workflows";
@@ -75,6 +79,12 @@ import ProjectCalendar from "@/pages/projects/calendar";
 import ProjectDetail from "@/pages/projects/project-detail";
 import ProjectsReports from "@/pages/projects/reports";
 import ProjectFollowUps from "@/pages/projects/follow-ups";
+import RecordsWorkspace from "@/pages/records/workspace";
+import RecordDetail from "@/pages/records/detail";
+import RecordsConfiguration from "@/pages/records/configuration";
+import RecordsOverview from "@/pages/records/overview";
+import CaptureSettings from "@/pages/records/capture-settings";
+import RecordsIntegrations from "@/pages/records/integrations";
 import Backups from "@/pages/platform/backups";
 import OrganizationSettings from "@/pages/platform/company-settings";
 import Users from "@/pages/platform/users";
@@ -98,7 +108,6 @@ import InventoryWarehouses from "@/pages/inventory/warehouses";
 import InventoryMovements from "@/pages/inventory/movements";
 import ManufacturingOverview from "@/pages/industry/manufacturing-overview";
 import RetailOverview from "@/pages/industry/retail-overview";
-import ServicesOverview from "@/pages/industry/services-overview";
 import NotFound from "@/pages/not-found";
 
 // ── Sales ─────────────────────────────────────────────────────────────────────
@@ -176,9 +185,9 @@ function RoleGuard({
 
 function Router() {
   useAppBranding();
-  const { token, user, role, isLoading } = useAuth();
+  const { token, user, role, isLoading, isAuthenticated, authErrorStatus, refreshUser } = useAuth();
 
-  const homeContent = (() => {
+  const homeContent = useMemo(() => {
     if (token && isLoading) {
       return (
         <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
@@ -187,12 +196,12 @@ function Router() {
       );
     }
 
-    if (token && user) return <WorkspaceHome />;
+    if (isAuthenticated && user) return <WorkspaceHome />;
 
     return <LandingPage />;
-  })();
+  }, [token, isLoading, isAuthenticated, user]);
 
-  const routeContent = (
+  const routeContent = useMemo(() => (
     <Switch>
       <Route path="/home">
         <WorkspaceHome />
@@ -259,6 +268,14 @@ function Router() {
       <Route path="/projects/overview">
         <ProjectsWorkspace mode="overview" />
       </Route>
+      <Route path="/records/home"><RecordsOverview /></Route>
+      <Route path="/records/capture"><CaptureSettings /></Route>
+      <Route path="/records/integrations"><RecordsIntegrations /></Route>
+      <Route path="/records/governance"><RecordsOverview governance /></Route>
+      <Route path="/records/configuration"><RecordsConfiguration /></Route>
+      <Route path="/records/registry"><RecordsWorkspace registry /></Route>
+      <Route path="/records"><RecordsWorkspace /></Route>
+      <Route path="/records/:id">{params => <RecordDetail id={params.id} />}</Route>
       <Route path="/projects/tasks">
         <ProjectsWorkspace mode="tasks" />
       </Route>
@@ -571,7 +588,7 @@ function Router() {
         <RetailOverview />
       </Route>
       <Route path="/services/overview">
-        <ServicesOverview />
+        <Redirect to="/projects/overview" />
       </Route>
 
       {/* Platform Admin — superadmin-only pages */}
@@ -608,6 +625,11 @@ function Router() {
       <Route path="/platform/licenses">
         <RoleGuard allowedRoles={["superadmin"]}>
           <Licenses />
+        </RoleGuard>
+      </Route>
+      <Route path="/platform/products">
+        <RoleGuard allowedRoles={["superadmin"]}>
+          <Products />
         </RoleGuard>
       </Route>
       <Route path="/platform/integrations">
@@ -647,6 +669,11 @@ function Router() {
           <OrganizationSettings />
         </RoleGuard>
       </Route>
+      <Route path="/platform/system-updates">
+        <RoleGuard allowedRoles={["superadmin", "tenant_admin"]}>
+          <SystemUpdates />
+        </RoleGuard>
+      </Route>
       <Route path="/platform/organization-settings">
         <RoleGuard allowedRoles={["superadmin", "tenant_admin"]}>
           <OrganizationSettings />
@@ -660,11 +687,21 @@ function Router() {
 
       <Route component={NotFound} />
     </Switch>
-  );
+  ), [homeContent, role]);
   const [path] = useLocation();
-  const publicPage =
-    /^\/(?:login|landing|privacy|documents\/scan)(?:\/|$)/.test(path);
-  return token && !publicPage ? (
+  const publicPage = isPublicRoute(path);
+  // Gate the whole workspace before mounting any private page or its queries.
+  // A token string or cached profile alone does not establish identity.
+  if (!publicPage) {
+    if (token && isLoading) return <p role="status" className="p-6 text-sm">Verifying your session…</p>;
+    if (!token || authErrorStatus === 401 || authErrorStatus === 403)
+      return <Redirect to={signInPath(path + window.location.search)} replace />;
+    if (!isAuthenticated) return <div role="alert" className="p-6 space-y-3">
+      <p>Your session could not be verified. Check your connection and try again.</p>
+      <button className="underline" onClick={() => void refreshUser()}>Retry session verification</button>
+    </div>;
+  }
+  return isAuthenticated && (!publicPage || path === "/") ? (
     <Shell>
       <WorkspaceOutlet>{routeContent}</WorkspaceOutlet>
     </Shell>

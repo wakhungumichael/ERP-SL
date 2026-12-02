@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPListingScope, ERPListingActions, ERPExistingPagination, ERPPageSizeControl, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useState } from 'react';
@@ -133,7 +134,7 @@ export default function RecurringPage() {
     <div className="space-y-6 p-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold">Repeat Billing</h1>
+          <ERPPageTitle className="text-2xl font-semibold">Repeat Billing</ERPPageTitle>
           <p className="text-sm text-muted-foreground">
             Keep scheduled customer billing clear, simple, and easy to act on.
           </p>

@@ -2,7 +2,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/context/use-auth";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,27 +31,27 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   ShieldCheck,
   Plus,
   Trash2,
-  RefreshCw,
   UserMinus,
   Save,
-  ChevronRight,
-  Shield,
   Users,
   Pencil,
-  Check,
   KeyRound,
+  MoreHorizontal,
+  UserPlus,
 } from "lucide-react";
 import { ERPPageHeader } from "@/components/erp/workspace/workspace-ui";
+import { ERPListingScope } from "@/components/erp/listing/listing-scope";
+import { ERPDataTable } from "@/components/erp/listing/data-table";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 const BASE = "/api/platform";
 
@@ -82,6 +81,7 @@ function api(token: string, path: string, method = "GET", body?: object) {
     },
     body: body ? JSON.stringify(body) : undefined,
   }).then(async (r) => {
+    if (r.status === 204) return null;
     const j = await r.json();
     if (!r.ok) throw new Error(extractApiErrorMessage(j));
     return j;
@@ -112,6 +112,31 @@ interface Role {
   permissions: Perm[];
 }
 
+interface RoleUser {
+  id: number;
+  username: string;
+  first_name?: string;
+  last_name?: string;
+  email?: string;
+  is_active: boolean;
+  groups: Array<{ id: number; name: string }>;
+}
+
+// These administration endpoints cap page_size at 100. Follow every page so
+// the directory and assignments include users beyond the first response.
+async function directory<T>(
+  token: string,
+  resource: "roles" | "users",
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let page = 1; ; page += 1) {
+    const result = await api(token, `/${resource}/?page_size=100&page=${page}`);
+    if (Array.isArray(result)) return result;
+    rows.push(...(result.results ?? []));
+    if (!result.next) return rows;
+  }
+}
+
 // ── Config ────────────────────────────────────────────────────────────────────
 
 const MODULE_LABELS: Record<string, string> = {
@@ -124,6 +149,7 @@ const MODULE_LABELS: Record<string, string> = {
   SL_Budgeting: "Budgeting & Commitments",
   SL_Ticketing: "Ticketing",
   SL_Projects: "Projects & Tasks",
+  SL_Records: "Electronic Documents & Records",
   Accounting: "Accounting & Finance",
   Platform_Core: "Core & Workflows",
   auth: "User Management",
@@ -139,6 +165,7 @@ const MODULE_ORDER = [
   "SL_Budgeting",
   "SL_Ticketing",
   "SL_Projects",
+  "SL_Records",
   "Platform_Core",
   "auth",
 ];
@@ -250,7 +277,10 @@ function permissionDisplay(permission: Perm): string {
   return (
     ACTION_CODENAMES[permission.codename] ??
     CRUD_LABELS[
-      extractCrudAction(permission.codename, permission.content_type.model) as keyof typeof CRUD_LABELS
+      extractCrudAction(
+        permission.codename,
+        permission.content_type.model,
+      ) as keyof typeof CRUD_LABELS
     ] ??
     permission.name
   );
@@ -261,7 +291,8 @@ function permissionDisplay(permission: Perm): string {
 function extractCrudAction(codename: string, model: string): string | null {
   // Scoped view rights are separate actions, not replacements for model View.
   // For example, view_own_projecttask must not overwrite view_projecttask.
-  for (const action of CRUD_ACTIONS) if (codename === `${action}_${model}`) return action;
+  for (const action of CRUD_ACTIONS)
+    if (codename === `${action}_${model}`) return action;
   return null;
 }
 
@@ -278,7 +309,11 @@ function modelDisplayFromPerm(perm: Perm): string {
   ) {
     return "Sales Customers";
   }
-  if (perm.content_type.app_label === "SL_Projects" && perm.content_type.model === "projecttask") return "Project tasks";
+  if (
+    perm.content_type.app_label === "SL_Projects" &&
+    perm.content_type.model === "projecttask"
+  )
+    return "Project tasks";
   // "Can view vehicle type" → "Vehicle type" → capitalise first
   const match = perm.name.match(/^Can (?:add|change|delete|view) (.+)$/i);
   const raw = match ? match[1] : perm.content_type.model;
@@ -441,91 +476,18 @@ function CreateRoleDialog({
   );
 }
 
-function AddMemberDialog({
-  role,
-  open,
-  onClose,
-}: {
-  role: Role;
-  open: boolean;
-  onClose: () => void;
-}) {
-  const { token } = useAuth();
-  const { toast } = useToast();
-  const qc = useQueryClient();
-  const [userId, setUserId] = useState("");
-
-  const { data: usersData } = useQuery({
-    queryKey: ["users-all"],
-    queryFn: () => api(token!, "/users/?page_size=200"),
-    enabled: open,
-  });
-
-  const mutation = useMutation({
-    mutationFn: () =>
-      api(token!, `/users/${userId}/assign-roles/`, "POST", {
-        group_ids: [role.id],
-        replace_existing: false,
-      }),
-    onSuccess: () => {
-      toast({ title: `User added to ${roleLabel(role)}` });
-      qc.invalidateQueries({ queryKey: ["users-for-roles"] });
-      setUserId("");
-      onClose();
-    },
-    onError: (e: any) =>
-      toast({ title: "Error", description: e.message, variant: "destructive" }),
-  });
-
-  return (
-    <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Add Member to {roleLabel(role)}</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-1.5 py-2">
-          <Label>User</Label>
-          <Select value={userId} onValueChange={setUserId}>
-            <SelectTrigger>
-              <SelectValue placeholder="Select user…" />
-            </SelectTrigger>
-            <SelectContent>
-              {(usersData?.results ?? []).map((u: any) => (
-                <SelectItem key={u.id} value={String(u.id)}>
-                  {u.first_name || u.last_name
-                    ? `${u.first_name} ${u.last_name}`.trim()
-                    : u.username}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            onClick={() => mutation.mutate()}
-            disabled={!userId || mutation.isPending}
-          >
-            {mutation.isPending ? "Adding…" : "Add Member"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ── Permission Matrix ─────────────────────────────────────────────────────────
-
 function PermissionMatrix({
   role,
   allPerms,
   onSaved,
+  onDirtyChange,
+  onSavingChange,
 }: {
   role: Role;
   allPerms: Perm[];
   onSaved: () => void;
+  onDirtyChange: (dirty: boolean) => void;
+  onSavingChange: (saving: boolean) => void;
 }) {
   const { token } = useAuth();
   const { toast } = useToast();
@@ -539,6 +501,8 @@ function PermissionMatrix({
   );
   const [dirty, setDirty] = useState(false);
   const [permissionSearch, setPermissionSearch] = useState("");
+
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
 
   // Reset when role changes
   useEffect(() => {
@@ -639,6 +603,11 @@ function PermissionMatrix({
       toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 
+  useEffect(
+    () => onSavingChange(saveMutation.isPending),
+    [saveMutation.isPending, onSavingChange],
+  );
+
   return (
     <div className="space-y-4">
       {!editable && (
@@ -678,11 +647,11 @@ function PermissionMatrix({
             !searchTerm ||
             [
               group.display,
-              ...Object.values(group.perms).map(
-                (permission) => permissionDisplay(permission),
+              ...Object.values(group.perms).map((permission) =>
+                permissionDisplay(permission),
               ),
-              ...group.actions.map(
-                (permission) => permissionDisplay(permission),
+              ...group.actions.map((permission) =>
+                permissionDisplay(permission),
               ),
             ]
               .join(" ")
@@ -755,13 +724,37 @@ function PermissionMatrix({
 
                 {section.appLabel === "SL_Projects" && (
                   <section className="mt-3 rounded-xl border border-sky-200 bg-sky-50/40 p-4 text-sm text-slate-700">
-                    <h3 className="font-semibold text-slate-900">Projects &amp; Tasks access guide</h3>
+                    <h3 className="font-semibold text-slate-900">
+                      Projects &amp; Tasks access guide
+                    </h3>
                     <ul className="mt-2 space-y-1 text-xs leading-5">
-                      <li><strong>Project View</strong> opens the Projects register and project details. <strong>Projects dashboard</strong> opens Overview. Task viewing does not grant either page.</li>
-                      <li><strong>View tasks in joined projects</strong> shows tasks in projects the user belongs to, manages, or owns, plus their assigned work. This enables the All Tasks register without granting access to unrelated projects.</li>
-                      <li><strong>My Tasks</strong> stays limited to work assigned directly to the user, shared with them, or assigned to their selected role.</li>
-                      <li><strong>View assigned and role tasks</strong> grants personal task access without access to teammates' project tasks.</li>
-                      <li><strong>View all active-branch tasks</strong> separately grants access to every task in the selected branch. Other branches and organizations stay restricted.</li>
+                      <li>
+                        <strong>Project View</strong> opens the Projects
+                        register and project details.{" "}
+                        <strong>Projects dashboard</strong> opens Overview. Task
+                        viewing does not grant either page.
+                      </li>
+                      <li>
+                        <strong>View tasks in joined projects</strong> shows
+                        tasks in projects the user belongs to, manages, or owns,
+                        plus their assigned work. This enables the All Tasks
+                        register without granting access to unrelated projects.
+                      </li>
+                      <li>
+                        <strong>My Tasks</strong> stays limited to work assigned
+                        directly to the user, shared with them, or assigned to
+                        their selected role.
+                      </li>
+                      <li>
+                        <strong>View assigned and role tasks</strong> grants
+                        personal task access without access to teammates'
+                        project tasks.
+                      </li>
+                      <li>
+                        <strong>View all active-branch tasks</strong> separately
+                        grants access to every task in the selected branch.
+                        Other branches and organizations stay restricted.
+                      </li>
                     </ul>
                   </section>
                 )}
@@ -927,11 +920,15 @@ function PermissionMatrix({
                       >
                         <Checkbox
                           checked={selected.has(permission.id)}
-                          onCheckedChange={() => editable && toggle(permission.id)}
+                          onCheckedChange={() =>
+                            editable && toggle(permission.id)
+                          }
                           disabled={!editable}
                           className="mt-0.5 shrink-0"
                         />
-                        <span className="min-w-0 break-words">{permissionDisplay(permission)}</span>
+                        <span className="min-w-0 break-words">
+                          {permissionDisplay(permission)}
+                        </span>
                       </label>
                     );
                     return (
@@ -943,31 +940,54 @@ function PermissionMatrix({
                         <div className="flex items-start justify-between gap-3 border-b pb-3">
                           <label className="flex min-w-0 cursor-pointer items-start gap-2 text-left">
                             <Checkbox
-                              checked={rowAllOn ? true : rowSomeOn ? "indeterminate" : false}
-                              onCheckedChange={() => editable && toggleModel(group)}
+                              checked={
+                                rowAllOn
+                                  ? true
+                                  : rowSomeOn
+                                    ? "indeterminate"
+                                    : false
+                              }
+                              onCheckedChange={() =>
+                                editable && toggleModel(group)
+                              }
                               disabled={!editable}
                               aria-label={`Select all ${group.display} permissions`}
                               className="mt-0.5 shrink-0"
                             />
-                            <span className="font-semibold text-sm leading-6">{group.display}</span>
+                            <span className="font-semibold text-sm leading-6">
+                              {group.display}
+                            </span>
                           </label>
                           <span className="shrink-0 text-xs leading-6 text-muted-foreground">
-                            {rowIds.filter((id) => selected.has(id)).length}/{rowIds.length}
+                            {rowIds.filter((id) => selected.has(id)).length}/
+                            {rowIds.length}
                           </span>
                         </div>
                         {Object.keys(group.perms).length > 0 && (
                           <div className="pt-3">
-                            <p className="px-2 text-xs font-medium text-muted-foreground">Record access</p>
+                            <p className="px-2 text-xs font-medium text-muted-foreground">
+                              Record access
+                            </p>
                             <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1">
-                              {CRUD_ACTIONS.map(action => group.perms[action]).filter(Boolean).map(renderPermission)}
+                              {CRUD_ACTIONS.map((action) => group.perms[action])
+                                .filter(Boolean)
+                                .map(renderPermission)}
                             </div>
                           </div>
                         )}
                         {group.actions.length > 0 && (
                           <div className="mt-3 border-t pt-3">
-                            <p className="px-2 text-xs font-medium text-muted-foreground">Special actions</p>
+                            <p className="px-2 text-xs font-medium text-muted-foreground">
+                              Special actions
+                            </p>
                             <div className="mt-1 grid grid-cols-1 gap-x-3 gap-y-1 sm:grid-cols-2">
-                              {[...group.actions].sort((a, b) => permissionDisplay(a).localeCompare(permissionDisplay(b))).map(renderPermission)}
+                              {[...group.actions]
+                                .sort((a, b) =>
+                                  permissionDisplay(a).localeCompare(
+                                    permissionDisplay(b),
+                                  ),
+                                )
+                                .map(renderPermission)}
                             </div>
                           </div>
                         )}
@@ -1015,575 +1035,518 @@ function PermissionMatrix({
 
 // ── Members Panel ─────────────────────────────────────────────────────────────
 
-function MembersPanel({ role, allUsers }: { role: Role; allUsers: any[] }) {
-  const { token } = useAuth();
+function AssignUsersPanel({
+  role,
+  onChanged,
+}: {
+  role: Role;
+  onChanged: () => void;
+}) {
+  const { token, refreshUser } = useAuth();
   const { toast } = useToast();
   const qc = useQueryClient();
-  const [showAdd, setShowAdd] = useState(false);
-  const assignable = role.is_assignable !== false;
-
-  const members = allUsers.filter((u) =>
-    (u.groups ?? []).some((g: any) => g.id === role.id || g.name === role.name),
-  );
-
-  const removeFromRole = useMutation({
-    mutationFn: (userId: number) => {
-      const u = allUsers.find((u) => u.id === userId)!;
-      const remaining = (u.groups ?? [])
-        .filter((g: any) => g.id !== role.id)
-        .map((g: any) => g.id);
-      return api(token!, `/users/${userId}/assign-roles/`, "POST", {
-        group_ids: remaining,
-        replace_existing: true,
+  const [removeTarget, setRemoveTarget] = useState<RoleUser | null>(null);
+  const users = useQuery({
+    queryKey: ["users-for-roles", "directory"],
+    queryFn: () => directory<RoleUser>(token!, "users"),
+    enabled: !!token,
+  });
+  const assigned = (user: RoleUser) =>
+    user.groups.some((group) => group.id === role.id);
+  const changeAssignment = useMutation({
+    mutationFn: async ({
+      user,
+      remove,
+    }: {
+      user: RoleUser;
+      remove: boolean;
+    }) => {
+      // Fetch current memberships before removal so the user's other roles
+      // are retained rather than using an old directory snapshot.
+      const current: RoleUser = remove
+        ? await api(token!, `/users/${user.id}/`)
+        : user;
+      return api(token!, `/users/${user.id}/assign-roles/`, "POST", {
+        group_ids: remove
+          ? current.groups
+              .filter((group) => group.id !== role.id)
+              .map((group) => group.id)
+          : [role.id],
+        replace_existing: remove,
       });
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["users-for-roles"] }),
-    onError: (e: any) =>
-      toast({ title: "Error", description: e.message, variant: "destructive" }),
+    onSuccess: (_data, { remove }) => {
+      toast({
+        title: remove ? "User removed from role" : "User assigned to role",
+      });
+      setRemoveTarget(null);
+      for (const key of ["users-for-roles", "users", "users-all"]) {
+        void qc.invalidateQueries({ queryKey: [key] });
+      }
+      void refreshUser();
+      onChanged();
+    },
+    onError: (error: Error) =>
+      toast({
+        title: "Assignment failed",
+        description: error.message,
+        variant: "destructive",
+      }),
   });
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
-          {members.length} member{members.length !== 1 ? "s" : ""} in this role
-        </p>
-        <Button
-          size="sm"
-          variant="outline"
-          className="gap-1.5"
-          onClick={() => setShowAdd(true)}
-          disabled={!assignable}
-        >
-          <Plus className="h-3.5 w-3.5" /> Add Member
-        </Button>
-      </div>
-
-      {members.length === 0 ? (
-        <div className="flex flex-col items-center py-12 text-muted-foreground gap-2">
-          <Users className="h-8 w-8 opacity-30" />
-          <p className="text-sm">No users in this role yet.</p>
+    <>
+      <p className="text-sm text-muted-foreground">
+        Assign users to {roleLabel(role)} while keeping their existing roles.
+        {role.is_assignable === false &&
+          " This protected role cannot be assigned here."}
+      </p>
+      {users.isError ? (
+        <div role="alert" className="space-y-3">
+          <p>{users.error.message}</p>
+          <Button variant="outline" onClick={() => void users.refetch()}>
+            Retry users
+          </Button>
         </div>
       ) : (
-        <div className="rounded-md border divide-y">
-          {members.map((u: any) => (
-            <div
-              key={u.id}
-              className="flex items-center justify-between px-4 py-3"
+        <ERPDataTable<RoleUser>
+          label={`Users for ${roleLabel(role)}`}
+          preferenceKey="platform-role-users"
+          rows={users.data ?? []}
+          loading={users.isLoading}
+          emptyState="No users found."
+          columns={[
+            {
+              key: "name",
+              label: "User",
+              render: (user) => (
+                <div className="min-w-[5rem]">
+                  <p className="font-medium">
+                    {[user.first_name, user.last_name]
+                      .filter(Boolean)
+                      .join(" ") || user.username}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {user.username}
+                  </p>
+                  {!user.is_active && (
+                    <p className="text-xs text-muted-foreground sm:hidden">
+                      Inactive
+                    </p>
+                  )}
+                </div>
+              ),
+            },
+            {
+              key: "email",
+              label: "Email",
+              headerClassName: "hidden md:table-cell",
+              cellClassName: "hidden md:table-cell",
+              render: (user) => user.email || "—",
+            },
+            {
+              key: "status",
+              label: "Status",
+              headerClassName: "hidden sm:table-cell",
+              cellClassName: "hidden sm:table-cell",
+              render: (user) => (user.is_active ? "Active" : "Inactive"),
+            },
+            {
+              key: "assignment",
+              label: "Role assignment",
+              headerClassName: "hidden md:table-cell",
+              cellClassName: "hidden md:table-cell",
+              render: (user) => (assigned(user) ? "Assigned" : "Not assigned"),
+            },
+          ]}
+          rowActions={(user) => (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={
+                role.is_assignable === false ||
+                changeAssignment.isPending ||
+                (!user.is_active && !assigned(user))
+              }
+              aria-label={
+                assigned(user)
+                  ? `Remove ${user.username} from ${roleLabel(role)}`
+                  : `Assign ${user.username} to ${roleLabel(role)}`
+              }
+              onClick={() =>
+                assigned(user)
+                  ? setRemoveTarget(user)
+                  : changeAssignment.mutate({ user, remove: false })
+              }
             >
-              <div>
-                <p className="text-sm font-medium">
-                  {u.first_name || u.last_name
-                    ? `${u.first_name} ${u.last_name}`.trim()
-                    : u.username}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {u.email || u.username}
-                </p>
-              </div>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7 gap-1 text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
-                onClick={() => removeFromRole.mutate(u.id)}
-                disabled={!assignable || removeFromRole.isPending}
-              >
-                <UserMinus className="h-3.5 w-3.5" /> Remove
-              </Button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {showAdd && (
-        <AddMemberDialog
-          role={role}
-          open={showAdd}
-          onClose={() => setShowAdd(false)}
+              {assigned(user) ? (
+                <UserMinus className="mr-1.5 h-4 w-4" />
+              ) : (
+                <UserPlus className="mr-1.5 h-4 w-4" />
+              )}
+              {assigned(user) ? "Remove" : "Assign user"}
+            </Button>
+          )}
         />
       )}
-    </div>
+      <AlertDialog
+        open={!!removeTarget}
+        onOpenChange={(open) =>
+          !open && !changeAssignment.isPending && setRemoveTarget(null)
+        }
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove user from role?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Remove {removeTarget?.username} from {roleLabel(role)}? Their
+              other roles will be retained.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={changeAssignment.isPending}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={changeAssignment.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                if (removeTarget)
+                  changeAssignment.mutate({ user: removeTarget, remove: true });
+              }}
+            >
+              {changeAssignment.isPending ? "Removing…" : "Remove user"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
 
-// ── Main Component ────────────────────────────────────────────────────────────
+type RoleAction = { kind: "permissions" | "users" | "rename"; role: Role };
 
 export default function Roles() {
   const { token, refreshUser } = useAuth();
   const { toast } = useToast();
   const qc = useQueryClient();
-
-  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [action, setAction] = useState<RoleAction | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Role | null>(null);
-  const [renaming, setRenaming] = useState<number | null>(null);
   const [renameValue, setRenameValue] = useState("");
-  const [editorTab, setEditorTab] = useState<
-    "overview" | "permissions" | "members"
-  >("overview");
-
-  const {
-    data: rolesRaw,
-    isLoading: rolesLoading,
-    refetch,
-  } = useQuery({
-    queryKey: ["roles"],
-    queryFn: () => api(token!, "/roles/?page_size=100"),
+  const [permissionDirty, setPermissionDirty] = useState(false);
+  const [permissionSaving, setPermissionSaving] = useState(false);
+  const roles = useQuery({
+    queryKey: ["roles", "directory"],
+    queryFn: () => directory<Role>(token!, "roles"),
     enabled: !!token,
   });
-  const { data: usersData } = useQuery({
-    queryKey: ["users-for-roles"],
-    queryFn: () => api(token!, "/users/?page_size=200"),
-    enabled: !!token,
-  });
-  const { data: permsData, isLoading: permsLoading } = useQuery({
+  const permissions = useQuery({
     queryKey: ["all-permissions"],
     queryFn: () => api(token!, "/permissions/"),
-    enabled: !!token,
+    enabled: !!token && action?.kind === "permissions",
   });
-
-  const roles: Role[] = rolesRaw?.results ?? [];
-  const allUsers: any[] = usersData?.results ?? [];
-  // Permissions API is now unpaginated, returns array directly
-  const allPerms: Perm[] = Array.isArray(permsData)
-    ? permsData
-    : (permsData?.results ?? []);
-
-  const selectedRole = roles.find((r) => r.id === selectedId) ?? null;
-
-  // Auto-select first role when list loads
-  useEffect(() => {
-    if (!selectedId && roles.length > 0) setSelectedId(roles[0].id);
-  }, [roles.length]);
-
+  const allPerms: Perm[] = Array.isArray(permissions.data)
+    ? permissions.data
+    : (permissions.data?.results ?? []);
+  const refreshRoles = () => void qc.invalidateQueries({ queryKey: ["roles"] });
   const deleteRole = useMutation({
     mutationFn: (id: number) => api(token!, `/roles/${id}/`, "DELETE"),
     onSuccess: () => {
       toast({ title: "Role deleted" });
-      setSelectedId(null);
       setDeleteTarget(null);
-      qc.invalidateQueries({ queryKey: ["roles"] });
+      refreshRoles();
+      for (const key of ["users", "users-all", "users-for-roles"])
+        void qc.invalidateQueries({ queryKey: [key] });
+      void refreshUser();
     },
-    onError: (e: any) =>
-      toast({ title: "Error", description: e.message, variant: "destructive" }),
+    onError: (error: Error) =>
+      toast({
+        title: "Delete failed",
+        description: error.message,
+        variant: "destructive",
+      }),
   });
-
   const renameRole = useMutation({
-    mutationFn: ({ id, name }: { id: number; name: string }) =>
-      api(token!, `/roles/${id}/`, "PATCH", { name }),
+    mutationFn: () =>
+      api(token!, `/roles/${action!.role.id}/`, "PATCH", {
+        name: renameValue.trim(),
+      }),
     onSuccess: () => {
       toast({ title: "Role renamed" });
-      setRenaming(null);
-      qc.invalidateQueries({ queryKey: ["roles"] });
+      setAction(null);
+      refreshRoles();
+      for (const key of ["users", "users-all", "users-for-roles"])
+        void qc.invalidateQueries({ queryKey: [key] });
+      void refreshUser();
     },
-    onError: (e: any) =>
-      toast({ title: "Error", description: e.message, variant: "destructive" }),
+    onError: (error: Error) =>
+      toast({
+        title: "Rename failed",
+        description: error.message,
+        variant: "destructive",
+      }),
   });
-
-  const memberCount = (role: Role) =>
-    allUsers.filter((u) =>
-      (u.groups ?? []).some(
-        (g: any) => g != null && (g.id === role.id || g.name === role.name),
-      ),
-    ).length;
+  const openAction = (kind: RoleAction["kind"], role: Role) => {
+    setPermissionDirty(false);
+    setPermissionSaving(false);
+    setRenameValue(roleLabel(role));
+    setAction({ kind, role });
+  };
+  const closeAction = () => {
+    if (permissionSaving || renameRole.isPending) return;
+    const dirty =
+      action?.kind === "permissions"
+        ? permissionDirty
+        : action?.kind === "rename" && renameValue !== roleLabel(action.role);
+    if (
+      dirty &&
+      !window.confirm("Leave this page and discard unsaved changes?")
+    )
+      return;
+    setAction(null);
+  };
+  const actionTitle = action
+    ? `${action.kind === "permissions" ? "Permissions" : action.kind === "users" ? "Assign users" : "Rename role"} · ${roleLabel(action.role)}`
+    : "";
 
   return (
-    <div className="space-y-5">
-      <ERPPageHeader
-        title="Roles & Permissions"
-        description="Manage access to your organization’s data and workflows."
-        actions={
-          <>
-            <Button variant="outline" onClick={() => refetch()} className="gap-1.5">
-              <RefreshCw className="h-4 w-4" /> Refresh
-            </Button>
-            <Button onClick={() => setShowCreate(true)} className="gap-1.5">
-              <Plus className="h-4 w-4" /> New Role
-            </Button>
-          </>
-        }
-      />
-      <div className="min-h-[calc(100vh-15rem)] overflow-hidden rounded-xl border border-border/80 bg-card shadow-sm">
-        {/* ── Left sidebar: role list ─────────────────────────────────────── */}
-        <div className="hidden">
-          <div className="px-4 py-3 border-b bg-muted/15">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Shield className="h-4 w-4 text-primary" />
-                <span className="font-semibold text-sm">Roles</span>
-              </div>
-              <Button
-                size="sm"
-                className="h-7 gap-1 text-xs"
-                onClick={() => setShowCreate(true)}
-              >
-                <Plus className="h-3 w-3" /> New
+    <ERPListingScope>
+      <div className="space-y-5">
+        <ERPPageHeader
+          title="Roles & Permissions"
+          description="Manage roles, permissions and user assignments."
+          actions={
+            <>
+              <Button onClick={() => setShowCreate(true)} className="gap-1.5">
+                <Plus className="h-4 w-4" /> New Role
               </Button>
-            </div>
-          </div>
-
-          <div className="flex-1 space-y-4 p-4">
-            <div className="space-y-1.5">
-              <Label className="text-xs">Select role</Label>
-              <Select
-                value={selectedId ? String(selectedId) : ""}
-                onValueChange={(value) => {
-                  setSelectedId(Number(value));
-                  setEditorTab("overview");
-                }}
-                disabled={rolesLoading || roles.length === 0}
-              >
-                <SelectTrigger>
-                  <SelectValue
-                    placeholder={
-                      rolesLoading ? "Loading roles..." : "Choose a role..."
-                    }
-                  />
-                </SelectTrigger>
-                <SelectContent className="max-h-80">
-                  {roles.map((role) => (
-                    <SelectItem key={role.id} value={String(role.id)}>
-                      {roleLabel(role)} ({memberCount(role)}{" "}
-                      {memberCount(role) === 1 ? "member" : "members"})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {selectedRole ? (
-              <div className="rounded-xl border bg-muted/10 p-4">
-                {renaming === selectedRole.id ? (
-                  <form
-                    className="flex items-center gap-2"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      if (renameValue.trim())
-                        renameRole.mutate({
-                          id: selectedRole.id,
-                          name: renameValue.trim(),
-                        });
-                    }}
-                  >
-                    <Input
-                      autoFocus
-                      value={renameValue}
-                      onChange={(event) => setRenameValue(event.target.value)}
-                      onKeyDown={(event) =>
-                        event.key === "Escape" && setRenaming(null)
-                      }
-                    />
-                    <Button
-                      size="sm"
-                      type="submit"
-                      disabled={!renameValue.trim() || renameRole.isPending}
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                    </Button>
-                  </form>
-                ) : (
-                  <>
-                    <div className="flex items-start gap-2">
-                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold">
-                          {roleLabel(selectedRole)}
-                        </p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {memberCount(selectedRole)} assigned{" "}
-                          {memberCount(selectedRole) === 1 ? "user" : "users"}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-8 gap-1.5 text-xs"
-                        disabled={selectedRole.is_editable === false}
-                        onClick={() => {
-                          setRenaming(selectedRole.id);
-                          setRenameValue(roleLabel(selectedRole));
-                        }}
-                      >
-                        <Pencil className="h-3.5 w-3.5" /> Rename
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-8 gap-1.5 text-xs text-destructive hover:text-destructive"
-                        disabled={selectedRole.is_editable === false}
-                        onClick={() => setDeleteTarget(selectedRole)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" /> Delete
-                      </Button>
-                    </div>
-                  </>
-                )}
-              </div>
-            ) : (
-              <p className="rounded-xl border border-dashed p-4 text-xs text-muted-foreground">
-                Create a role or select one from the list to manage it.
-              </p>
-            )}
-          </div>
-
-          <div className="border-t px-3 py-2">
-            <button
-              onClick={() => refetch()}
-              className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+            </>
+          }
+        />
+        {roles.isError ? (
+          <div role="alert" className="rounded-lg border p-5">
+            <p>Roles could not be loaded. {roles.error.message}</p>
+            <Button
+              variant="outline"
+              onClick={() => void roles.refetch()}
+              className="mt-3"
             >
-              <RefreshCw className="h-3 w-3" /> Refresh
-            </button>
+              Retry roles
+            </Button>
           </div>
-        </div>
-
-        {/* ── Right panel: editor ─────────────────────────────────────────── */}
-        <div className="w-full overflow-y-auto p-4 sm:p-5 lg:p-6">
-          <div className="mb-5 flex flex-col gap-3 rounded-xl border bg-muted/10 p-4 lg:flex-row lg:items-end lg:justify-between">
-            <div className="w-full space-y-1.5 lg:max-w-md">
-              <Label className="text-xs">Role to manage</Label>
-              <Select
-                value={selectedId ? String(selectedId) : ""}
-                onValueChange={(value) => {
-                  setSelectedId(Number(value));
-                  setEditorTab("overview");
-                  setRenaming(null);
-                }}
-                disabled={rolesLoading || roles.length === 0}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder={rolesLoading ? "Loading roles..." : "Choose a role..."} />
-                </SelectTrigger>
-                <SelectContent className="max-h-80">
-                  {roles.map((role) => (
-                    <SelectItem key={role.id} value={String(role.id)}>
-                      {roleLabel(role)} ({memberCount(role)} {memberCount(role) === 1 ? "member" : "members"})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {selectedRole ? (
-              renaming === selectedRole.id ? (
-                <form
-                  className="flex w-full gap-2 lg:w-auto"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (renameValue.trim()) renameRole.mutate({ id: selectedRole.id, name: renameValue.trim() });
-                  }}
-                >
-                  <Input
-                    autoFocus
-                    value={renameValue}
-                    onChange={(event) => setRenameValue(event.target.value)}
-                    onKeyDown={(event) => event.key === "Escape" && setRenaming(null)}
-                    className="min-w-0 lg:w-64"
-                  />
-                  <Button type="submit" disabled={!renameValue.trim() || renameRole.isPending}>
-                    <Check className="mr-1.5 h-4 w-4" /> Save
-                  </Button>
-                  <Button type="button" variant="outline" onClick={() => setRenaming(null)}>Cancel</Button>
-                </form>
-              ) : (
-                <div className="flex flex-wrap gap-2">
+        ) : (
+          <ERPDataTable<Role>
+            label="Role directory"
+            preferenceKey="platform-roles"
+            rows={roles.data ?? []}
+            loading={roles.isLoading}
+            emptyState="No roles found. Create a role to get started."
+            columns={[
+              {
+                key: "name",
+                label: "Role",
+                render: (role) => (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-2 text-left font-medium text-primary hover:underline"
+                    onClick={() => openAction("permissions", role)}
+                  >
+                    <ShieldCheck className="h-4 w-4 shrink-0" />{" "}
+                    {roleLabel(role)}
+                  </button>
+                ),
+              },
+              {
+                key: "scope",
+                label: "Scope",
+                headerClassName: "hidden sm:table-cell",
+                cellClassName: "hidden sm:table-cell",
+                render: (role) =>
+                  role.scope === "tenant" ? "Organization" : "Shared system",
+              },
+              {
+                key: "permissions",
+                label: "Permissions",
+                render: (role) => role.permissions.length,
+              },
+              {
+                key: "access",
+                label: "Management",
+                headerClassName: "hidden lg:table-cell",
+                cellClassName: "hidden lg:table-cell",
+                render: (role) =>
+                  role.is_editable === false ? "Protected" : "Editable",
+              },
+            ]}
+            rowActions={(role) => (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
                   <Button
-                    variant="outline"
-                    disabled={selectedRole.is_editable === false}
-                    onClick={() => {
-                      setRenaming(selectedRole.id);
-                      setRenameValue(roleLabel(selectedRole));
-                    }}
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Actions for ${roleLabel(role)}`}
                     className="gap-1.5"
                   >
-                    <Pencil className="h-4 w-4" /> Rename Role
+                    Actions <MoreHorizontal className="h-4 w-4" />
                   </Button>
-                  <Button
-                    variant="outline"
-                    disabled={selectedRole.is_editable === false}
-                    onClick={() => setDeleteTarget(selectedRole)}
-                    className="gap-1.5 text-destructive hover:text-destructive"
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    onSelect={() => openAction("permissions", role)}
                   >
-                    <Trash2 className="h-4 w-4" /> Delete Role
-                  </Button>
-                </div>
-              )
-            ) : null}
-          </div>
-          {!selectedRole ? (
-            <div className="flex flex-col items-center justify-center h-full text-muted-foreground gap-3 min-h-[300px]">
-              <Shield className="h-12 w-12 opacity-20" />
-              <p className="text-sm">
-                Select a role to manage its permissions and members.
-              </p>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setShowCreate(true)}
-                className="gap-1.5"
-              >
-                <Plus className="h-3.5 w-3.5" /> Create your first role
-              </Button>
-            </div>
-          ) : (
-            <div className="w-full max-w-none space-y-4">
-              {/* Header */}
-              <div className="flex items-center justify-between gap-3 pb-3 border-b">
-                <div>
-                  <h2 className="text-sm font-semibold">
-                    {roleLabel(selectedRole)}
-                  </h2>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {selectedRole.scope === "tenant"
-                      ? "Organization role"
-                      : "Shared system role"}{" "}
-                    · {memberCount(selectedRole)} user
-                    {memberCount(selectedRole) !== 1 ? "s" : ""}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 gap-1.5 text-xs"
-                    onClick={() => setEditorTab("permissions")}
+                    <KeyRound /> Permissions
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={role.is_assignable === false}
+                    onSelect={() => openAction("users", role)}
                   >
-                    <KeyRound className="h-3.5 w-3.5" /> Permissions
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs"
-                    onClick={() => setEditorTab("members")}
+                    <Users /> Assign users
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={role.is_editable === false}
+                    onSelect={() => openAction("rename", role)}
                   >
-                    View Users
-                  </Button>
-                </div>
-              </div>
-
-              {editorTab === "overview" ? (
-                <div className="rounded-xl border bg-muted/10 p-6">
-                  <ShieldCheck className="h-8 w-8 text-primary" />
-                  <h3 className="mt-4 text-lg font-semibold">
-                    Manage {roleLabel(selectedRole)}
-                  </h3>
-                  <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                    Open permissions to configure module access, workflow
-                    rights, and record actions. Users assigned to this role
-                    inherit those permissions immediately after they sign in
-                    again.
-                  </p>
-                  <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                    <div className="rounded-lg border bg-background p-4">
-                      <p className="text-2xl font-semibold">
-                        {selectedRole.permissions.length}
-                      </p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Permissions currently assigned
-                      </p>
-                    </div>
-                    <div className="rounded-lg border bg-background p-4">
-                      <p className="text-2xl font-semibold">
-                        {memberCount(selectedRole)}
-                      </p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Users assigned to this role
-                      </p>
-                    </div>
-                  </div>
-                  <div className="mt-5 flex flex-wrap gap-2">
-                    <Button
-                      className="gap-1.5"
-                      onClick={() => setEditorTab("permissions")}
-                    >
-                      <KeyRound className="h-4 w-4" /> Manage Permissions
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="gap-1.5"
-                      onClick={() => setEditorTab("members")}
-                    >
-                      <Users className="h-4 w-4" /> Manage Users
-                    </Button>
-                  </div>
-                </div>
-              ) : editorTab === "members" ? (
-                <div className="space-y-4">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="px-0 text-xs text-primary hover:bg-transparent hover:text-primary"
-                    onClick={() => setEditorTab("overview")}
+                    <Pencil /> Rename
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    disabled={role.is_editable === false}
+                    className="text-destructive focus:text-destructive"
+                    onSelect={() => setDeleteTarget(role)}
                   >
-                    ← Back to role overview
-                  </Button>
-                  <MembersPanel role={selectedRole} allUsers={allUsers} />
-                </div>
-              ) : permsLoading ? (
-                <p className="py-12 text-center text-sm text-muted-foreground animate-pulse">
-                  Loading permissions…
-                </p>
-              ) : (
-                <div className="space-y-4">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="px-0 text-xs text-primary hover:bg-transparent hover:text-primary"
-                    onClick={() => setEditorTab("overview")}
-                  >
-                    ← Back to role overview
-                  </Button>
-                  <PermissionMatrix
-                    key={selectedRole.id}
-                    role={selectedRole}
-                    allPerms={allPerms}
-                    onSaved={() => {
-                      void qc.invalidateQueries({ queryKey: ["roles"] });
-                      void refreshUser();
-                    }}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* ── Dialogs ──────────────────────────────────────────────────────── */}
+                    <Trash2 /> Delete
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          />
+        )}
         <CreateRoleDialog
           open={showCreate}
           onClose={() => setShowCreate(false)}
         />
-
+        {action && (
+          <Dialog
+            open
+            presentation="page"
+            dirtyTracking="caller"
+            onOpenChange={(open) => !open && closeAction()}
+          >
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>{actionTitle}</DialogTitle>
+              </DialogHeader>
+              {action.kind === "permissions" &&
+                (permissions.isLoading ? (
+                  <p>Loading permissions…</p>
+                ) : permissions.isError ? (
+                  <div role="alert">
+                    <p>{permissions.error.message}</p>
+                    <Button
+                      variant="outline"
+                      onClick={() => void permissions.refetch()}
+                    >
+                      Retry permissions
+                    </Button>
+                  </div>
+                ) : (
+                  <PermissionMatrix
+                    key={action.role.id}
+                    role={action.role}
+                    allPerms={allPerms}
+                    onDirtyChange={setPermissionDirty}
+                    onSavingChange={setPermissionSaving}
+                    onSaved={() => {
+                      setAction(null);
+                      refreshRoles();
+                      void refreshUser();
+                    }}
+                  />
+                ))}
+              {action.kind === "users" && (
+                <AssignUsersPanel role={action.role} onChanged={refreshRoles} />
+              )}
+              {action.kind === "rename" && (
+                <form
+                  id="rename-role"
+                  className="max-w-lg space-y-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (renameValue.trim() && action.role.is_editable !== false)
+                      renameRole.mutate();
+                  }}
+                >
+                  <Label htmlFor="role-name">Role name</Label>
+                  <Input
+                    id="role-name"
+                    value={renameValue}
+                    onChange={(event) => setRenameValue(event.target.value)}
+                    disabled={
+                      action.role.is_editable === false || renameRole.isPending
+                    }
+                  />
+                </form>
+              )}
+              <DialogFooter>
+                <Button
+                  variant="outline"
+                  onClick={closeAction}
+                  disabled={permissionSaving || renameRole.isPending}
+                >
+                  Done
+                </Button>
+                {action.kind === "rename" && (
+                  <Button
+                    type="submit"
+                    form="rename-role"
+                    disabled={
+                      action.role.is_editable === false ||
+                      !renameValue.trim() ||
+                      renameRole.isPending
+                    }
+                  >
+                    {renameRole.isPending ? "Saving…" : "Save role name"}
+                  </Button>
+                )}
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )}
         <AlertDialog
           open={!!deleteTarget}
-          onOpenChange={(open) => !open && setDeleteTarget(null)}
+          onOpenChange={(open) =>
+            !open && !deleteRole.isPending && setDeleteTarget(null)
+          }
         >
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>
-                Delete "{deleteTarget ? roleLabel(deleteTarget) : ""}"?
+                Delete {deleteTarget ? roleLabel(deleteTarget) : "role"}?
               </AlertDialogTitle>
               <AlertDialogDescription>
-                This will remove the role and revoke it from all{" "}
-                {deleteTarget ? memberCount(deleteTarget) : 0} member
-                {deleteTarget && memberCount(deleteTarget) !== 1 ? "s" : ""}.
-                This cannot be undone.
+                Users will lose the permissions granted by this role. Their
+                other roles will be retained. This action cannot be undone.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogCancel disabled={deleteRole.isPending}>
+                Cancel
+              </AlertDialogCancel>
               <AlertDialogAction
-                className="bg-destructive hover:bg-destructive/90"
-                onClick={() =>
-                  deleteTarget && deleteRole.mutate(deleteTarget.id)
-                }
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                disabled={deleteRole.isPending}
+                onClick={(event) => {
+                  event.preventDefault();
+                  if (deleteTarget) deleteRole.mutate(deleteTarget.id);
+                }}
               >
-                Delete
+                {deleteRole.isPending ? "Deleting…" : "Delete role"}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
       </div>
-    </div>
+    </ERPListingScope>
   );
 }

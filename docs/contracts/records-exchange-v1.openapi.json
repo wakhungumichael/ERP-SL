@@ -1,0 +1,333 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "SL Records product exchange",
+    "version": "1.0.0",
+    "description": "Scoped document exchange between independent installations. External references never grant document access."
+  },
+  "servers": [{ "url": "https://edrms.example.com/api/records/exchange/v1" }],
+  "security": [{ "ScopedKey": [] }],
+  "paths": {
+    "/capabilities/": {
+      "get": {
+        "operationId": "getCapabilities",
+        "x-required-scope": "read",
+        "responses": {
+          "200": {
+            "description": "Contract, deployment identity, features and key scopes",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Capabilities" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "503": { "description": "Deployment UUID has not been configured" }
+        }
+      }
+    },
+    "/documents/": {
+      "get": {
+        "operationId": "listDocuments",
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated visible documents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "count": { "type": "integer" },
+                    "results": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Document" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      },
+      "post": {
+        "operationId": "captureDocument",
+        "x-required-scope": "capture",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": { "type": "string", "minLength": 1, "maxLength": 180 }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["data", "file"],
+                "properties": {
+                  "data": {
+                    "type": "string",
+                    "description": "JSON metadata including a title. Additional validation follows the receiving organization's capture profile."
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Maximum 20 MiB"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "$ref": "#/components/responses/Document" },
+          "200": { "$ref": "#/components/responses/Document" },
+          "400": {
+            "description": "Metadata, file or lifecycle validation failed"
+          },
+          "409": {
+            "description": "Idempotency key reused for different content"
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/documents/{document_uid}/": {
+      "parameters": [{ "$ref": "#/components/parameters/DocumentUID" }],
+      "get": {
+        "operationId": "getDocument",
+        "x-required-scope": "read",
+        "responses": {
+          "200": { "$ref": "#/components/responses/Document" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/documents/{document_uid}/versions/{number}/download/": {
+      "parameters": [
+        { "$ref": "#/components/parameters/DocumentUID" },
+        {
+          "name": "number",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "integer", "minimum": 1 }
+        }
+      ],
+      "get": {
+        "operationId": "downloadVersion",
+        "x-required-scope": "read",
+        "responses": {
+          "200": {
+            "description": "Integrity checked saved bytes",
+            "content": {
+              "application/octet-stream": {
+                "schema": { "type": "string", "format": "binary" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/documents/{document_uid}/references/": {
+      "parameters": [{ "$ref": "#/components/parameters/DocumentUID" }],
+      "get": {
+        "operationId": "listReferences",
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated external references with stable document identity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "count": { "type": "integer" },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ExternalReference"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "post": {
+        "operationId": "attachReference",
+        "x-required-scope": "link",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ExternalReference" }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Reference recorded" },
+          "200": { "description": "Existing reference replayed" },
+          "400": {
+            "description": "Invalid reference or protected document lifecycle"
+          },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/documents/{document_uid}/archive/": {
+      "parameters": [{ "$ref": "#/components/parameters/DocumentUID" }],
+      "post": {
+        "operationId": "archiveDocument",
+        "x-required-scope": "archive",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["reason"],
+                "properties": { "reason": { "type": "string", "minLength": 1 } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Existing controlled archive action completed"
+          },
+          "400": {
+            "description": "Lifecycle or reason validation failed"
+          },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ScopedKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Authorization",
+        "description": "EDRMS followed by a space and the receiving organization's scoped key"
+      }
+    },
+    "parameters": {
+      "DocumentUID": {
+        "name": "document_uid",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string", "format": "uuid" }
+      }
+    },
+    "responses": {
+      "Document": {
+        "description": "Created, replayed or retrieved document",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Document" }
+          }
+        }
+      },
+      "Unauthorized": { "description": "Missing, invalid or revoked key" },
+      "Forbidden": {
+        "description": "Key scope, selected role or document access denied"
+      },
+      "NotFound": {
+        "description": "Document, version or external identity is not visible in this organization"
+      }
+    },
+    "schemas": {
+      "Document": {
+        "type": "object",
+        "required": ["id", "instance_id", "document_uid", "api_version"],
+        "properties": {
+          "id": { "type": "integer", "description": "Local identifier only" },
+          "instance_id": { "type": "string", "format": "uuid" },
+          "document_uid": { "type": "string", "format": "uuid" },
+          "api_version": { "type": "string", "enum": ["1"] },
+          "title": { "type": "string" },
+          "replayed": { "type": "boolean" }
+        },
+        "additionalProperties": true
+      },
+      "ExternalReference": {
+        "type": "object",
+        "required": [
+          "source_instance",
+          "source_module",
+          "entity_type",
+          "entity_id"
+        ],
+        "properties": {
+          "uid": { "type": "string", "format": "uuid", "readOnly": true },
+          "source_instance": { "type": "string", "format": "uuid" },
+          "source_module": {
+            "type": "string",
+            "maxLength": 80,
+            "pattern": "^[-a-zA-Z0-9_]+$"
+          },
+          "entity_type": {
+            "type": "string",
+            "maxLength": 80,
+            "pattern": "^[-a-zA-Z0-9_]+$"
+          },
+          "entity_id": { "type": "string", "minLength": 1, "maxLength": 180 }
+        }
+      },
+      "Capabilities": {
+        "type": "object",
+        "required": [
+          "contract",
+          "api_version",
+          "instance_id",
+          "modules",
+          "scopes"
+        ],
+        "properties": {
+          "contract": { "type": "string", "enum": ["sl.records.exchange"] },
+          "api_version": { "type": "string", "enum": ["1"] },
+          "instance_id": { "type": "string", "format": "uuid" },
+          "modules": { "type": "array", "items": { "type": "string" } },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["read", "capture", "archive", "link"]
+            }
+          }
+        }
+      }
+    }
+  }
+}

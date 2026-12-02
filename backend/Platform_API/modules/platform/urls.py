@@ -1,4 +1,6 @@
 from .public_documents import PublicPrintedDocumentAPIView
+from . import products
+from . import product_updates
 # Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu.
 from django.urls import path
 from .setup_import import SetupImportView
@@ -219,6 +221,25 @@ urlpatterns = [
     path("billing/requests/<int:pk>/simulate-complete/", SubscriptionBillingRequestSimulateCompleteAPIView.as_view(), name="subscription-billing-request-simulate-complete"),
     path("billing/requests/<int:pk>/simulate-fail/", SubscriptionBillingRequestSimulateFailAPIView.as_view(), name="subscription-billing-request-simulate-fail"),
     path("billing/requests/<int:pk>/simulate-cancel/", SubscriptionBillingRequestSimulateCancelAPIView.as_view(), name="subscription-billing-request-simulate-cancel"),
+    # Product distribution controls are restricted to the SaaS authority.
+    path("product-catalog/", products.ProductCatalog.as_view()),
+    path("product-definitions/", products.ProductDefinitions.as_view()),
+    path("product-definitions/<int:pk>/", products.ProductDefinitionDetail.as_view()),
+    path("product-releases/", products.ProductReleases.as_view()),
+    path("product-releases/<int:pk>/download/", products.ReleaseDownload.as_view()),
+    path("product-releases/<int:pk>/issue-license/", products.ReleaseIssueLicense.as_view()),
+    path("product-entitlements/", products.ProductEntitlements.as_view()),
+    path("product-releases/<int:pk>/publication/", product_updates.ReleasePublication.as_view()),
+    path("product-updates/check/", product_updates.LicensedUpdateFeed.as_view()),
+    path("product-updates/download/", product_updates.LicensedUpdateFeed.as_view(download=True)),
+    path("installation-updates/", product_updates.InstallationUpdates.as_view()),
+    path("installation-updates/download/", product_updates.InstallationUpdateDownload.as_view()),
+    path("product-entitlements/<int:pk>/", products.ProductEntitlementDetail.as_view()),
+    path("product-entitlements/<int:pk>/renew/", products.EntitlementAction.as_view(), {"action": "renew"}),
+    path("product-entitlements/<int:pk>/revoke/", products.EntitlementAction.as_view(), {"action": "revoke"}),
+    path("product-entitlements/<int:pk>/policy/", products.EntitlementAction.as_view(), {"action": "policy"}),
+    path("product-entitlements/<int:pk>/certificate/", products.EntitlementAction.as_view(), {"action": "certificate"}),
+    path("product-license/check/", products.ProductLicenseCheck.as_view()),
     # Licenses
     path("licenses/generate/", generate_license_action, name="license-generate"),
     path("licenses/", LicenseKeyListCreateAPIView.as_view(), name="license-list"),

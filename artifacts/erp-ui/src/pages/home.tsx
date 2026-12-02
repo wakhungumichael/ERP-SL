@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 /* Copyright (c) 2026 Siakora Labs Limited. */
 import {
   Bell,
@@ -125,9 +126,9 @@ export default function WorkspaceHome() {
           <p className="text-xs font-medium uppercase tracking-wider text-primary">
             {tenantContext.tenantName}
           </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">
+          <ERPPageTitle className="mt-1 text-2xl font-semibold tracking-tight">
             Welcome, {name}
-          </h1>
+          </ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Your activities and assigned work, in one place.
           </p>

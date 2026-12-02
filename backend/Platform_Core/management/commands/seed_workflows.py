@@ -33,6 +33,8 @@ WORKFLOW_CATALOG = [
     ('projects-tasks', 'project', 'Project', '/projects', 'Project Manager', 'submit'),
     ('projects-tasks', 'project_task', 'Project Task', '/projects/tasks', 'Project Manager', 'submit'),
 ]
+from SL_ERP.product import includes_module
+WORKFLOW_CATALOG = [spec for spec in WORKFLOW_CATALOG if includes_module(spec[0])]
 
 # Existing thresholds from the reusable workflow examples.
 ESCALATIONS = {

@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
-import { useId, useLayoutEffect } from 'react';
-import { useListingScope } from './listing-scope';
+import { useId, useLayoutEffect } from "react";
+import { useListingScope } from "./listing-scope";
 import {
   ChevronLeft,
   ChevronRight,
@@ -24,6 +24,7 @@ export function ListingPagination({
   onPageSize,
   wrap = false,
   internal = false,
+  presentation = "default",
 }: {
   page: number;
   pageSize: number;
@@ -32,10 +33,16 @@ export function ListingPagination({
   onPageSize: (pageSize: number) => void;
   wrap?: boolean;
   internal?: boolean;
+  presentation?: "default" | "documents" | "correspondence";
 }) {
   const id = useId();
   const scope = useListingScope();
-  useLayoutEffect(() => { if (!internal) scope?.pageControls(id, true); return () => { if (!internal) scope?.pageControls(id, false); }; }, [id, internal, scope?.pageControls]);
+  useLayoutEffect(() => {
+    if (!internal) scope?.pageControls(id, true);
+    return () => {
+      if (!internal) scope?.pageControls(id, false);
+    };
+  }, [id, internal, scope?.pageControls]);
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const from = totalCount === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, totalCount);
@@ -48,7 +55,11 @@ export function ListingPagination({
     if (page > 3) pages.push("...");
     for (
       let i = Math.max(2, page - 1);
-      i <= Math.min(totalPages - 1, page + 1);
+      i <=
+      Math.min(
+        totalPages - 1,
+        presentation !== "default" ? Math.max(3, page + 1) : page + 1,
+      );
       i += 1
     )
       pages.push(i);
@@ -59,14 +70,21 @@ export function ListingPagination({
   return (
     <div
       data-erp-pagination
+      role="navigation"
+      aria-label="Table pagination"
       className={`flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-b-lg border-t bg-card px-3 py-3 ${wrap ? "flex-wrap" : ""}`}
     >
-      <div className="flex items-center gap-3 text-xs text-muted-foreground">
-        <span className={wrap ? "font-mono" : "hidden font-mono sm:inline"}>
+      <div className="erp-pagination-summary flex items-center gap-3 text-xs text-muted-foreground">
+        <span aria-live="polite" className="erp-pagination-count font-mono">
           {totalCount === 0
             ? "No records"
-            : `${from}-${to} of ${totalCount.toLocaleString()}`}
+            : presentation !== "default"
+              ? `Showing ${from}–${to} of ${totalCount.toLocaleString()} ${presentation === "documents" ? "documents" : "entries"}`
+              : `${from}-${to} of ${totalCount.toLocaleString()}`}
         </span>
+        {presentation !== "default" && (
+          <span className="erp-pagination-size-label">Rows per page</span>
+        )}
         <Select
           value={String(pageSize)}
           onValueChange={(value) => {
@@ -83,14 +101,16 @@ export function ListingPagination({
           <SelectContent>
             {[10, 25, 50, 100].map((value) => (
               <SelectItem key={value} value={String(value)} className="text-xs">
-                {value} per page
+                {presentation !== "default" ? value : `${value} per page`}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
       </div>
 
-      <div className={`flex items-center gap-1 ${wrap ? "flex-wrap" : ""}`}>
+      <div
+        className={`erp-pagination-pages flex items-center gap-1 ${wrap ? "flex-wrap" : ""}`}
+      >
         <Button
           variant="outline"
           size="icon"
@@ -124,6 +144,7 @@ export function ListingPagination({
           ) : (
             <Button
               key={value}
+              aria-current={value === page ? "page" : undefined}
               variant={value === page ? "default" : "outline"}
               size="icon"
               className="h-7 w-7 text-xs font-mono"

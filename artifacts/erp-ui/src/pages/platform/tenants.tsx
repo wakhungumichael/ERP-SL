@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import { ERPListingScope, ERPListingActions, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
@@ -513,7 +514,7 @@ export default function Tenants() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Tenants</h1>
+          <ERPPageTitle className="text-2xl font-bold tracking-tight">Tenants</ERPPageTitle>
           <p className="text-xs text-muted-foreground mt-0.5">All organisations on the platform</p>
         </div>
         <div className="flex gap-2">

@@ -291,10 +291,6 @@ class Command(BaseCommand):
             if not plan:
                 continue
             desired = set(module_slugs)
-            existing_rows = {
-                row.module.slug: row
-                for row in PlanModule.objects.select_related("module").filter(plan=plan)
-            }
             for module_slug in desired:
                 module = module_map.get(module_slug)
                 if not module:
@@ -310,12 +306,8 @@ class Command(BaseCommand):
                     row.is_enabled = True
                     row.save(update_fields=["is_enabled", "updated_at"])
                     updated_plan_modules += 1
-            for module_slug, row in existing_rows.items():
-                should_enable = module_slug in desired
-                if row.is_enabled != should_enable:
-                    row.is_enabled = should_enable
-                    row.save(update_fields=["is_enabled", "updated_at"])
-                    updated_plan_modules += 1
+            # Retain additional modules selected in plan administration, such as
+            # Records and Projects & Tasks. Defaults are not an exclusion list.
 
         for data in PRICING_RULE_TYPES:
             module_slug = data["module_slug"]

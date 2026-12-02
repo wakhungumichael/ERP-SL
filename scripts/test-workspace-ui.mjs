@@ -56,10 +56,12 @@ if (fs.existsSync(browserLibraries))
   process.env.LD_LIBRARY_PATH = [browserLibraries, process.env.LD_LIBRARY_PATH]
     .filter(Boolean)
     .join(":");
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, ...(process.env.UI_TEST_BROWSER ? { channel: process.env.UI_TEST_BROWSER } : {}) });
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1000 },
 });
+// Keep this local UI suite independent of the host's outbound font access.
+await context.route("https://fonts.googleapis.com/**", (route) => route.fulfill({status:200,contentType:"text/css",body:""}));
 const user = {
   id: 42,
   username: "ui.admin",
@@ -261,6 +263,7 @@ try {
   await page.getByRole("heading", { name: "Welcome, UI" }).waitFor();
   await page.screenshot({ path: "tmp/workspace-ui/home-desktop.png" });
   await page.locator('aside a[href="/sales/customers"]').first().click();
+  await expect(page.locator('aside a[href="/sales/customers"]').first()).toHaveAttribute('aria-current', 'page');
   await active()
     .getByRole("heading", { name: "Customers", exact: true })
     .waitFor();
@@ -311,7 +314,7 @@ try {
   assert.equal(await page.getByRole("dialog").count(), 0);
   await page.screenshot({ path: "tmp/workspace-ui/customer-edit-desktop.png" });
   await active()
-    .getByRole("button", { name: "Previous page", exact: true })
+    .getByRole("button", { name: "Back", exact: true })
     .click();
   await expect(
     active().getByRole("heading", { name: "Customers", exact: true }),
@@ -329,10 +332,14 @@ try {
     active().getByRole("region", { name: "New Customer", exact: true });
   await record().locator("input").first().fill("Draft Customer");
   await page.locator('aside a[href="/payments/invoices"]').first().click();
+  await expect(page.locator('aside a[href="/payments/invoices"]').first()).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('aside a[href="/sales/customers"]').first()).not.toHaveAttribute('aria-current', 'page');
   await expect(
     page.getByRole("tab", { name: "Invoices", exact: true }),
   ).toBeVisible();
   await page.getByRole("tab", { name: /^Customers/ }).click();
+  await expect(page.locator('aside a[href="/sales/customers"]').first()).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('aside a[href="/payments/invoices"]').first()).not.toHaveAttribute('aria-current', 'page');
   await expect(record().locator("input").first()).toHaveValue("Draft Customer");
   page.once("dialog", (dialog) => dialog.dismiss());
   await page
@@ -341,7 +348,7 @@ try {
   await expect(record()).toBeVisible();
   page.once("dialog", (dialog) => dialog.accept());
   await active()
-    .getByRole("button", { name: "Previous page", exact: true })
+    .getByRole("button", { name: "Back", exact: true })
     .click();
   await expect(search()).toHaveValue("Customer 02");
   await search().fill("");
@@ -541,6 +548,14 @@ try {
         path: "tmp/workspace-ui/transactions-desktop.png",
       });
     }
+    const heading = active().getByRole("heading", {level:1}).first();
+    if (await heading.count()) {
+      await expect(heading.locator("..").getByRole("button", {name:"Next page", exact:true})).toHaveCount(0);
+      await expect(heading.locator("..").getByRole("button", {name:"Previous page", exact:true})).toHaveCount(0);
+      await expect(page.locator(".erp-page-history-fallback:visible")).toHaveCount(0);
+    }
+    for (const frame of await active().locator(".erp-table-frame>.relative:visible").all())
+      assert.ok(await frame.evaluate((node)=>node.scrollHeight<=node.clientHeight+1), "No inner table scroll: " + route);
     console.log("PASS module", route);
   }
   const access = await page.evaluate(async () => {

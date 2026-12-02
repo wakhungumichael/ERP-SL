@@ -133,27 +133,21 @@ function ScopedWorkspace({
     },
     [commit],
   );
+  const open = useCallback((path: string) => commit({ type: "open", path }), [commit]);
+  const select = useCallback((id: string) => commit({ type: "select", id }), [commit]);
+  const navigate = useCallback((id: string, path: string, replace?: boolean) => commit({ type: "navigate", id, path, replace }), [commit]);
+  const travel = useCallback((id: string, delta: number) => commit({ type: "travel", id, delta }), [commit]);
+  const move = useCallback((id: string, index: number) => commit({ type: "move", id, index }), [commit]);
+  const close = useCallback((ids: string[]) => {
+    const closing = current.current.tabs.filter((tab) => tab.id !== "home" && ids.includes(tab.id));
+    if (closing.some((tab) => tab.dirty) && !window.confirm("Close these tabs and discard unsaved changes?")) return;
+    closing.forEach((tab) => dirtySources.current.delete(tab.id));
+    commit({ type: "close", ids });
+  }, [commit]);
   const value = useMemo<WorkspaceContextValue>(
     () => ({
       state,
-      open: (path) => commit({ type: "open", path }),
-      select: (id) => commit({ type: "select", id }),
-      navigate: (id, path, replace) =>
-        commit({ type: "navigate", id, path, replace }),
-      travel: (id, delta) => commit({ type: "travel", id, delta }),
-      close: (ids) => {
-        const closing = current.current.tabs.filter(
-          (tab) => tab.id !== "home" && ids.includes(tab.id),
-        );
-        if (
-          closing.some((tab) => tab.dirty) &&
-          !window.confirm("Close these tabs and discard unsaved changes?")
-        )
-          return;
-        closing.forEach((tab) => dirtySources.current.delete(tab.id));
-        commit({ type: "close", ids });
-      },
-      move: (id, index) => commit({ type: "move", id, index }),
+      open, select, navigate, travel, close, move,
       markDirty,
       title: (path) => {
         if (path === "/home") return "Home";
@@ -173,7 +167,7 @@ function ScopedWorkspace({
       },
       setLabels,
     }),
-    [state, labels, commit, markDirty],
+    [state, labels, open, select, navigate, travel, close, move, markDirty],
   );
   return (
     <WorkspaceContext.Provider value={value}>

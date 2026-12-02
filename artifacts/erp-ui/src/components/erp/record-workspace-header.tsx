@@ -1,8 +1,6 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
-import type { ReactNode } from 'react';
-import { Link } from 'wouter';
-import { ArrowLeft } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import type { ReactNode } from "react";
 
 export function RecordWorkspaceHeader({
   backHref,
@@ -20,14 +18,14 @@ export function RecordWorkspaceHeader({
   return (
     <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
       <div className="flex min-w-0 items-start gap-3">
-        <Link href={backHref}>
-          <Button variant="outline" size="icon" className="mt-0.5">
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-        </Link>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+            <ERPPageTitle
+              backHref={backHref}
+              className="text-2xl font-semibold tracking-tight"
+            >
+              {title}
+            </ERPPageTitle>
             {badges}
           </div>
           {subtitle ? (
@@ -35,11 +33,7 @@ export function RecordWorkspaceHeader({
           ) : null}
         </div>
       </div>
-      {actions ? (
-        <div className="flex flex-wrap gap-2">
-          {actions}
-        </div>
-      ) : null}
+      {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
     </div>
   );
 }

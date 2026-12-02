@@ -1,3 +1,4 @@
+import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -31,6 +32,7 @@ type TicketingConfig = {
     };
     whatsapp?: {
       enabled?: boolean;
+      app_secret?: string;
       provider?: string;
       verify_token?: string;
       phone_number_id?: string;
@@ -87,6 +89,7 @@ export default function TicketingSettings() {
   const [emailSubjectPrefix, setEmailSubjectPrefix] = useState('');
   const [emailAllowNewTickets, setEmailAllowNewTickets] = useState(true);
   const [whatsAppEnabled, setWhatsAppEnabled] = useState(false);
+  const [whatsAppAppSecret, setWhatsAppAppSecret] = useState('');
   const [whatsAppVerifyToken, setWhatsAppVerifyToken] = useState('');
   const [whatsAppPhoneNumberId, setWhatsAppPhoneNumberId] = useState('');
   const [whatsAppAccessToken, setWhatsAppAccessToken] = useState('');
@@ -127,6 +130,7 @@ export default function TicketingSettings() {
     setEmailSubjectPrefix(String(config.channel_settings?.email?.reply_subject_prefix ?? ''));
     setEmailAllowNewTickets(Boolean(config.channel_settings?.email?.allow_new_tickets ?? true));
     setWhatsAppEnabled(Boolean(config.channel_settings?.whatsapp?.enabled ?? false));
+    setWhatsAppAppSecret(String(config.channel_settings?.whatsapp?.app_secret ?? ''));
     setWhatsAppVerifyToken(String(config.channel_settings?.whatsapp?.verify_token ?? ''));
     setWhatsAppPhoneNumberId(String(config.channel_settings?.whatsapp?.phone_number_id ?? ''));
     setWhatsAppAccessToken(String(config.channel_settings?.whatsapp?.access_token ?? ''));
@@ -179,6 +183,7 @@ export default function TicketingSettings() {
           },
           whatsapp: {
             enabled: whatsAppEnabled,
+            app_secret: whatsAppAppSecret,
             provider: 'meta_cloud_api',
             verify_token: whatsAppVerifyToken.trim(),
             phone_number_id: whatsAppPhoneNumberId.trim(),
@@ -234,7 +239,7 @@ export default function TicketingSettings() {
   return (
     <div className="space-y-6 p-6">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight">Ticketing Setup</h1>
+        <ERPPageTitle className="text-3xl font-semibold tracking-tight">Ticketing Setup</ERPPageTitle>
         <p className="mt-1 text-sm text-muted-foreground">Guide an admin through branding, access policy, and publishing without exposing raw config blobs.</p>
       </div>
 
@@ -428,6 +433,10 @@ export default function TicketingSettings() {
               <div className="space-y-2">
                 <Label>Verify token</Label>
                 <Input value={whatsAppVerifyToken} onChange={(event) => setWhatsAppVerifyToken(event.target.value)} placeholder="meta webhook verify token" />
+              </div>
+              <div className="space-y-2">
+                <Label>Meta app secret</Label>
+                <Input type="password" value={whatsAppAppSecret} onChange={(event) => setWhatsAppAppSecret(event.target.value)} placeholder="App secret for verifying incoming messages" />
               </div>
               <div className="space-y-2">
                 <Label>Phone number ID</Label>
