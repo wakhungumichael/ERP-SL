@@ -162,6 +162,13 @@ if (!args.includes("--backend-only")) {
           references: [],
           compilerOptions: {
             incremental: false,
+            // This temporary config lives outside the UI workspace. pnpm does
+            // not hoist Vite to the repository root on a clean Linux install.
+            types: config.compilerOptions.types.map((name) =>
+              name === "vite/client"
+                ? path.join(ui, "node_modules/vite/client.d.ts")
+                : name,
+            ),
             paths: {
               "@/*": [path.join(ui, "src/*")],
               "@workspace/api-client-react": [
