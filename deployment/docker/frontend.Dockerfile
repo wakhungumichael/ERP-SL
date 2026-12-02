@@ -14,6 +14,7 @@ COPY lib/api-spec/package.json /app/lib/api-spec/package.json
 COPY lib/api-zod/package.json /app/lib/api-zod/package.json
 COPY lib/db/package.json /app/lib/db/package.json
 COPY scripts/package.json /app/scripts/package.json
+COPY scripts/check-package-manager.cjs /app/scripts/check-package-manager.cjs
 
 RUN pnpm install --frozen-lockfile
 
