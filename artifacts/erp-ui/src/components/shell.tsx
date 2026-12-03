@@ -36,6 +36,7 @@ import { useAuth } from '@/context/use-auth';
 import { STATIC_NAV, ROLE_LABELS, ROLE_COLORS, type NavSection } from '@/lib/roles';
 import type { AppRole } from '@/lib/roles';
 import { useTenantTheme } from '@/hooks/use-tenant-theme';
+import { IS_STANDALONE } from '@/lib/product-config';
 import { evaluateWorkspaceRouteAccess } from '@/lib/workspace-access';
 import { hasMenuPathPermission } from '@/lib/permission-access';
 import { organizationLandingPath } from '@/lib/organization-landing';
@@ -619,7 +620,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
     return requiredModules.some((moduleSlug) => activeModuleSlugs.has(moduleSlug));
   };
   const canSeeItem = (item: NavSection['items'][number]) =>
-    (item.path !== '/dashboard' || tenantContext.showDashboard !== false)
+    (!IS_STANDALONE || item.path !== '/platform/tenants')
+    && (item.path !== '/dashboard' || tenantContext.showDashboard !== false)
     && roleCanSeeItem(item)
     && evaluateWorkspaceRouteAccess({
       path: item.path,

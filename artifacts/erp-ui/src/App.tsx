@@ -705,6 +705,9 @@ function Router() {
       <button className="underline" onClick={() => void refreshUser()}>Retry session verification</button>
     </div>;
   }
+  if (IS_STANDALONE && /^\/platform\/tenants(?:\/|$)/.test(path)) {
+    return <Redirect to='/platform/organization-settings' replace />;
+  }
   return isAuthenticated && (!publicPage || path === "/") ? (
     <Shell>
       <WorkspaceOutlet>{routeContent}</WorkspaceOutlet>

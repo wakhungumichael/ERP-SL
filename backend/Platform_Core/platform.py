@@ -321,6 +321,10 @@ def build_workspace_navigation(*, user, tenant=None):
 
         items = []
         for item in section.items.filter(is_active=True):
+            if item.route_path == '/platform/tenants':
+                from SL_ERP.product import is_standalone_product
+                if is_standalone_product():
+                    continue
             if item.route_path == '/dashboard' and show_dashboard is False:
                 continue
             if item.route_path in {'/platform/users', '/platform/roles', '/platform/workflows', '/platform/audit', '/platform/backups', '/platform/system-updates'}:

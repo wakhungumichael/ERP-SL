@@ -140,6 +140,9 @@ try {
     await page.getByRole('link', { name: 'Organization Settings', exact: true }).last().click();
     await expect(page.getByRole('button', { name: 'New Organization', exact: true })).toHaveCount(standalone ? 0 : 1);
     if (standalone) {
+      await expect(page.locator('aside').getByRole('link', { name: 'Tenants', exact: true })).toHaveCount(0);
+      await page.goto(origin + '/platform/tenants', { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await expect(page).toHaveURL(/\/platform\/organization-settings$/);
       await overview.getByRole('link', { name: /^System updates/ }).click();
       await page.getByRole('button', { name: 'Approve and install update', exact: true }).click();
       await expect(page.getByRole('alertdialog')).toBeVisible();
