@@ -345,6 +345,7 @@ export default function TransactionDetail({ id }: { id: string }) {
   // ── Actions ─────────────────────────────────────────────────────────────────
 
   const canApprove       = CAN_APPROVE.includes(role) && ['Draft', 'Recalled'].includes(tx.status) && !tx.approval_status && !!tx.manual_weight_capture;
+  const approvalPaymentPending = tx.weight_type === 'First Weight' && tx.payment_required !== false && tx.payment_status !== 'Paid' && String(tx.payment_mode).toLowerCase() !== 'debt' && !tx.approval_status;
   const canRecall        = CAN_RECALL.includes(role) && tx.status === 'Completed';
   const canReject        = CAN_APPROVE.includes(role) && tx.status !== 'Completed';
   const canExport        = CAN_EXPORT.includes(role);
@@ -462,7 +463,7 @@ export default function TransactionDetail({ id }: { id: string }) {
               size="sm"
               variant="outline"
               className="gap-1.5 text-xs font-bold uppercase tracking-wide border-emerald-400 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-900/20"
-              disabled={acting !== null}
+              disabled={acting !== null || approvalPaymentPending}
               onClick={() => postAction('approve')}
             >
               <BadgeCheck className="h-3.5 w-3.5" />
@@ -535,6 +536,10 @@ export default function TransactionDetail({ id }: { id: string }) {
       </div>
 
       {/* Manual capture warning */}
+      {approvalPaymentPending && <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+        <p className="font-semibold">Payment required before approval</p>
+        <p className="mt-1">Use Receive Payment to record payment, then approve this first weight. Debt transactions are exempt.</p>
+      </div>}
       {paymentPendingAfterApproval && <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
         <p className="font-semibold">Approved — payment pending</p>
         <p className="mt-1">Record the {tx.payment_mode || 'selected method'} payment using Receive Payment. {tx.weight_type === 'First Weight' && !tx.paired ? 'Another first weight for this vehicle remains blocked until payment is recorded.' : ''}</p>

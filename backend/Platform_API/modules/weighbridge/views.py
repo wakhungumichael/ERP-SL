@@ -792,7 +792,7 @@ def _blocks_new_first_weight(transaction):
 def _first_weight_block_message(transaction):
     reference = f"TX-{transaction.id:05d}"
     if (transaction.status or '').lower() == 'draft':
-        return f"{reference} is a draft. Complete its approval, then record any required payment before capturing another first weight."
+        return f"{reference} is a draft. Record any required payment, then complete its approval before capturing another first weight."
     return f"Payment is pending for {reference} ({transaction.payment_mode or 'payment method not selected'}). Record payment on that ticket before capturing another first weight."
 
 
@@ -849,8 +849,8 @@ def _finalize_transaction_workflow(transaction):
     requires_approval = bool(transaction.manual_weight_capture)
     finalized_status = "Draft" if requires_approval else "Completed"
     if requires_approval:
-        # A manually captured reading must be approved before any payment is
-        # posted. Keep the selected payment method, but make its status pending.
+        # A newly captured manual reading starts pending. First-weight payment
+        # can then be recorded explicitly before its separate approval.
         transaction.payment_status = "Pending"
         transaction.payment_received_at = None
 
@@ -924,7 +924,26 @@ def _transaction_requires_approval(transaction):
     return transaction.status in OPEN_TRANSACTION_STATUSES and bool(transaction.manual_weight_capture)
 
 
+def _payment_required_before_approval(transaction):
+    return (_resolve_transaction_flow(transaction) == 'first'
+            and _transaction_requires_payment(transaction)
+            and (transaction.payment_mode or '').strip().lower() != 'debt'
+            and (transaction.payment_status or '').strip().lower() != 'paid')
+
+
+def _require_approval_payment(transaction):
+    if _payment_required_before_approval(transaction):
+        raise serializers.ValidationError({'error': 'Payment is pending. Record payment using Receive Payment before approving this first weight. Debt transactions are exempt.'})
+
+
+def _can_pay_before_approval(transaction):
+    return (_resolve_transaction_flow(transaction) == 'first'
+            and transaction.status in {'Draft', 'Recalled', 'In Progress'}
+            and not transaction.approval_status)
+
+
 def _approve_transaction(transaction):
+    _require_approval_payment(transaction)
     now = timezone.now()
     flow_kind = _resolve_transaction_flow(transaction)
 
@@ -1370,9 +1389,13 @@ class TransactionDetailView(generics.RetrieveUpdateAPIView):
         current = self.get_object()
         if current.status == "Completed":
             raise serializers.ValidationError("Completed transactions are locked. Recall the transaction before editing.")
+        if _can_pay_before_approval(current) and current.payment_status == 'Paid':
+            raise serializers.ValidationError('Payment is already recorded. Approve this first weight before making further changes.')
         try:
             with db_transaction.atomic():
                 tx = serializer.save(last_modified_by=self.request.user)
+                if _transaction_requires_approval(current):
+                    tx.manual_weight_capture = True
                 if tx.status not in REVIEWABLE_TRANSACTION_STATUSES:
                     tx.status = "Draft"
                     tx.save(update_fields=["status", "updated_at"])
@@ -1854,12 +1877,14 @@ class TransactionApproveView(APIView):
     """
     permission_classes = [IsAuthenticated]
 
+    @db_transaction.atomic
     def post(self, request, pk):
         try:
             tx = _get_tenant_scoped_transaction(request.user, pk)
         except Transaction.DoesNotExist:
             return Response({"error": f"Transaction {pk} not found."}, status=status.HTTP_404_NOT_FOUND)
 
+        tx = Transaction.objects.select_for_update().get(pk=tx.pk)
         if not (
             request.user.is_superuser
             or request.user.is_staff
@@ -3055,6 +3080,7 @@ class TransactionReceivePaymentView(APIView):
     """
     permission_classes = [IsAuthenticated]
 
+    @db_transaction.atomic
     def post(self, request, pk):
         try:
             tx = _get_tenant_scoped_transaction(
@@ -3064,6 +3090,7 @@ class TransactionReceivePaymentView(APIView):
         except Transaction.DoesNotExist:
             return Response({"error": f"Transaction {pk} not found."}, status=status.HTTP_404_NOT_FOUND)
 
+        tx = Transaction.objects.select_for_update().select_related('operation_type', 'auto_invoice').get(pk=tx.pk)
         if tx.payment_status == "Paid":
             return Response(
                 {
@@ -3080,7 +3107,7 @@ class TransactionReceivePaymentView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if tx.status != "Completed" or not tx.approval_status:
+        if (tx.status != "Completed" or not tx.approval_status) and not _can_pay_before_approval(tx):
             return Response(
                 {"error": "Approve and complete the transaction before recording payment."},
                 status=status.HTTP_400_BAD_REQUEST,

@@ -32,6 +32,10 @@ Existing server search, pagination, permissions, and action handlers are retaine
 
 ## Validation
 
+For weighbridge first weights that require payment, record the non-Debt payment with **Receive Payment** before approving the ticket. The transaction screen explains the pending payment and disables approval; the API and Workflow Center enforce the same rule. Recording payment keeps the ticket awaiting approval. Debt and operation types with payment disabled are exempt. A paid draft is locked against edits that could replace its recorded payment.
+
+Authorized officers can edit a vehicle from **Weighbridge → Vehicles → Edit**, including its plate, customer, type and active status. The action requires vehicle-change permission and keeps organization scoping.
+
 From the repository root, use Linux/WSL with Node and pnpm:
 
 ```bash

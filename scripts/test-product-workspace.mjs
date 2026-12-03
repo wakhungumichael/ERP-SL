@@ -59,7 +59,8 @@ async function fixture({ standalone = false, authenticated = true, readOnly = fa
     else if (path === '/api/commercial-weighbridge/vehicle-types/') data = { results: [{ id: 1, name: 'Lorry' }] };
     else if (path === '/api/commercial-weighbridge/transactions/50/approve/') {
       transaction = { ...transaction, status: 'Completed', approval_status: true, manual_weight_capture: false };
-      data = { transaction, payment_pending: true, message: 'Transaction approved. Payment is pending; use Receive Payment to record it. Another first weight for this vehicle remains blocked until payment is recorded.' };
+      assert.equal(transaction.payment_status, 'Paid');
+      data = { transaction, payment_pending: false, message: 'Transaction approved and completed.' };
     } else if (path === '/api/commercial-weighbridge/transactions/50/receive-payment/') {
       transaction = { ...transaction, payment_status: 'Paid' }; data = { payment_status: 'Paid', message: 'Payment recorded.' };
     } else if (path === '/api/commercial-weighbridge/transactions/50/') data = transaction;
@@ -168,13 +169,15 @@ try {
     await expect.poll(() => writes.find(row => row.path.endsWith('/vehicles/7/'))?.body.number_plate).toBe('KDA102A');
     await expect(page.getByRole('button', { name: 'Edit vehicle KDA102A', exact: true })).toBeVisible();
     await page.goto(origin + '/weighbridge/transactions/50', { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.getByRole('button', { name: 'Approve', exact: true }).click();
-    await expect(page.getByText('Approved — payment pending', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
+    await expect(page.getByText('Payment required before approval', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Receive Payment', exact: true }).click();
     await page.getByPlaceholder('e.g. MPE-12345 or CHQ-0001').fill('TEST-RECEIPT');
     await page.getByRole('button', { name: 'Confirm Payment', exact: true }).click();
     await expect.poll(() => writes.some(row => row.path.endsWith('/50/receive-payment/'))).toBe(true);
-    await expect(page.getByText('Approved — payment pending', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(page.getByText('Payment required before approval', { exact: true })).toHaveCount(0);
     assert.deepEqual(errors, []);
     await context.close();
   }

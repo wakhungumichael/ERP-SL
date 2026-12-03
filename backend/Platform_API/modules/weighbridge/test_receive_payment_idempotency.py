@@ -104,24 +104,88 @@ class ReceivePaymentIdempotencyTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data["payment_status"], "Paid")
 
-    def test_manual_approval_explains_payment_blocker_and_payment_clears_it(self):
+    def test_manual_first_weight_must_be_paid_before_approval(self):
         self.tx.status = 'Draft'
         self.tx.manual_weight_capture = True
         self.tx.approval_status = False
         self.tx.save()
         response = self.client.post(reverse('wb-transaction-approve', kwargs={'pk': self.tx.pk}), {}, format='json')
-        self.assertEqual(response.status_code, 200, response.data)
-        self.assertTrue(response.data['payment_pending'])
-        self.assertIn('Payment is pending', response.data['message'])
-        self.assertIn('first weight', response.data['message'])
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('Payment is pending', str(response.data))
+        self.tx.refresh_from_db()
+        self.assertFalse(self.tx.approval_status)
+        self.assertEqual(self.tx.status, 'Draft')
         context = self.client.get(reverse('wb-workflow-context'), {'vehicle_id': self.tx.vehicle_id})
         self.assertEqual(context.status_code, 200, context.data)
         self.assertEqual(context.data['first_weight_blocker']['id'], self.tx.pk)
-        self.assertIn('Payment is pending', context.data['first_weight_blocker']['message'])
         paid = self._post_receive_payment()
         self.assertEqual(paid.status_code, 200, paid.data)
+        self.tx.refresh_from_db()
+        self.assertFalse(self.tx.approval_status)
+        self.assertEqual(self.tx.status, 'Draft')
+        approved = self.client.post(reverse('wb-transaction-approve', kwargs={'pk': self.tx.pk}), {}, format='json')
+        self.assertEqual(approved.status_code, 200, approved.data)
+        self.assertFalse(approved.data['payment_pending'])
         context = self.client.get(reverse('wb-workflow-context'), {'vehicle_id': self.tx.vehicle_id})
         self.assertIsNone(context.data['first_weight_blocker'])
+
+    def test_each_non_debt_method_blocks_unpaid_first_weight_approval(self):
+        for method in ['Cash', 'M-Pesa', 'Cheque', 'Bank Transfer', '']:
+            with self.subTest(method=method):
+                self.tx.status = 'Draft'
+                self.tx.manual_weight_capture = True
+                self.tx.approval_status = False
+                self.tx.payment_mode = method
+                self.tx.save()
+                response = self.client.post(reverse('wb-transaction-approve', kwargs={'pk': self.tx.pk}), {}, format='json')
+                self.assertEqual(response.status_code, 400, response.data)
+
+    def test_paid_draft_cannot_be_edited_and_lose_its_payment(self):
+        self.tx.status = 'Draft'
+        self.tx.manual_weight_capture = True
+        self.tx.approval_status = False
+        self.tx.payment_status = 'Paid'
+        self.tx.save()
+        response = self.client.patch(reverse('wb-transaction-detail', kwargs={'pk': self.tx.pk}), {'destination': 'Changed'}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.tx.refresh_from_db()
+        self.assertEqual(self.tx.payment_status, 'Paid')
+        self.assertEqual(self.tx.destination, 'Mombasa')
+
+    def test_edit_cannot_clear_manual_review_and_approve_unpaid_draft(self):
+        self.tx.status = 'Draft'
+        self.tx.manual_weight_capture = True
+        self.tx.approval_status = False
+        self.tx.save()
+        response = self.client.patch(reverse('wb-transaction-detail', kwargs={'pk': self.tx.pk}), {'manual_weight_capture': False, 'approval_status': True}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.tx.refresh_from_db()
+        self.assertFalse(self.tx.approval_status)
+        self.assertEqual(self.tx.status, 'Draft')
+
+    def test_workflow_completion_cannot_bypass_unpaid_first_weight(self):
+        from types import SimpleNamespace
+        from rest_framework.exceptions import ValidationError
+        from Platform_API.modules.platform.views import _sync_workflow_entity_state
+        self.tx.status = 'In Progress'
+        self.tx.approval_status = False
+        self.tx.save()
+        item = SimpleNamespace(module_slug='weighbridge', entity_type='weighbridge_transaction', entity_id=self.tx.pk, tenant=self.tenant)
+        with self.assertRaises(ValidationError):
+            _sync_workflow_entity_state(item, 'complete', self.user)
+        self.tx.refresh_from_db()
+        self.assertFalse(self.tx.approval_status)
+        self.assertEqual(self.tx.status, 'In Progress')
+
+    def test_no_charge_operation_does_not_require_payment_before_approval(self):
+        from SL_Weighbridge.models import WeighingOperationType
+        self.tx.status = 'Draft'
+        self.tx.manual_weight_capture = True
+        self.tx.approval_status = False
+        self.tx.operation_type = WeighingOperationType.objects.create(tenant=self.tenant, code='FREE_FIRST', name='Free first weight', flow_kind='first', requires_payment=False)
+        self.tx.save()
+        response = self.client.post(reverse('wb-transaction-approve', kwargs={'pk': self.tx.pk}), {}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
 
     def test_manual_debt_approval_has_no_payment_blocker(self):
         self.tx.status = 'Draft'

@@ -3206,6 +3206,12 @@ class WorkflowInboxActionAPIView(APIView):
         if decision not in {"approve", "reject", "defer", "resume", "comment"}:
             raise ValidationError({"decision": "Use approve, reject, defer, resume, or comment."})
         comment = str(request.data.get("comment") or request.data.get("reason") or "").strip()
+        if decision == 'approve' and item.module_slug == 'weighbridge' and item.entity_type == 'weighbridge_transaction':
+            from SL_Weighbridge.models import Transaction as WeighbridgeTransaction
+            from Platform_API.modules.weighbridge.views import _require_approval_payment
+            weighment = WeighbridgeTransaction.objects.select_for_update().filter(pk=item.entity_id, tenant=item.tenant).first()
+            if weighment is not None:
+                _require_approval_payment(weighment)
         if decision == "comment":
             if not comment:
                 raise ValidationError({"comment": "Enter a comment before posting it."})

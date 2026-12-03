@@ -138,7 +138,8 @@ const BULK_ACTIONS = [
 type BulkAction = (typeof BULK_ACTIONS)[number]['value'];
 
 function canApproveTransaction(t: any) {
-  return ['Draft', 'Recalled'].includes(t.status) && !t.approval_status && !!t.manual_weight_capture;
+  const unpaidFirst = t.weight_type === 'First Weight' && t.payment_required !== false && t.payment_status !== 'Paid' && String(t.payment_mode).toLowerCase() !== 'debt';
+  return ['Draft', 'Recalled'].includes(t.status) && !t.approval_status && !!t.manual_weight_capture && !unpaidFirst;
 }
 
 function canRecallTransaction(t: any) {
