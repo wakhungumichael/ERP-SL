@@ -89,8 +89,6 @@ function displayGroupName(group: any): string {
 
 const ROLE_GROUPS = [
   { value: "Tenant Admin", label: "Organization Admin" },
-  { value: "Finance", label: "Finance" },
-  { value: "Operator", label: "Operator" },
 ];
 
 interface AssignableRole {

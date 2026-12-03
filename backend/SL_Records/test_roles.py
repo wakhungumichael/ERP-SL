@@ -46,6 +46,71 @@ class RecordsRoleSetupTests(TestCase):
     def user(self, code):
         return get_user_model().objects.get(username=f'fixture_{code}')
 
+    def provision_access(self):
+        output = StringIO()
+        with override_settings(SL_PRODUCT_PROFILE='edrms'):
+            call_command('provision_records_access', tenant=self.tenant.code, owner=self.owner.username,
+                username_prefix='fixture', superuser_username='fixture_slabs',
+                credentials_file=self.credentials, remove_legacy_roles=True, stdout=output)
+        return output.getvalue()
+
+    def test_standalone_accounts_login_and_repeat_preserves_credentials(self):
+        Group.objects.create(name='Finance')
+        Group.objects.create(name='Operator')
+        output = self.provision_access()
+        self.assertFalse(Group.objects.filter(name__in=['Finance', 'Operator']).exists())
+        data = json.loads(self.credentials.read_text())['users']
+        self.assertEqual(len(data), len(ROLE_SPECS) + 1)
+        self.assertTrue(all(row['initial_password'] not in output for row in data))
+        for row in data:
+            client = APIClient()
+            response = client.post('/api/platform/auth/token/', {'username':row['username'],
+                'password':row['initial_password'], 'tenant_code':self.tenant.code}, format='json')
+            self.assertEqual(response.status_code, 200, response.data)
+        admin = get_user_model().objects.get(username='fixture_slabs')
+        self.assertTrue(admin.is_active and admin.is_superuser and admin.is_staff)
+        before = self.credentials.read_bytes()
+        hashes = dict(get_user_model().objects.values_list('username', 'password'))
+        self.provision_access()
+        self.assertEqual(before, self.credentials.read_bytes())
+        self.assertEqual(hashes, dict(get_user_model().objects.values_list('username', 'password')))
+
+    def test_standalone_provisioning_does_not_promote_username_collision(self):
+        existing = get_user_model().objects.create_user('fixture_slabs')
+        with self.assertRaises(CommandError):
+            self.provision_access()
+        existing.refresh_from_db()
+        self.assertFalse(existing.is_superuser)
+        self.assertFalse(self.credentials.exists())
+        self.assertFalse(get_user_model().objects.filter(username='fixture_reader').exists())
+
+    def test_standalone_cleanup_refuses_assigned_roles_and_erp_profile(self):
+        group = Group.objects.create(name='Finance')
+        self.owner.groups.add(group)
+        with self.assertRaises(CommandError):
+            self.provision_access()
+        self.assertTrue(self.owner.groups.filter(pk=group.pk).exists())
+        self.assertFalse(get_user_model().objects.filter(username='fixture_slabs').exists())
+        with override_settings(SL_PRODUCT_PROFILE='erp'), self.assertRaises(CommandError):
+            call_command('provision_records_access', tenant=self.tenant.code, owner=self.owner.username,
+                username_prefix='fixture', credentials_file=self.credentials, stdout=StringIO())
+        self.assertTrue(Group.objects.filter(pk=group.pk).exists())
+
+    def test_superuser_obeys_quota_and_existing_credentials_are_not_overwritten(self):
+        self.plan.max_users = len(ROLE_SPECS) + 1
+        self.plan.save()
+        with self.assertRaises(CommandError):
+            self.provision_access()
+        self.assertFalse(get_user_model().objects.filter(username='fixture_reader').exists())
+        self.assertFalse(self.credentials.exists())
+        self.plan.max_users = 20
+        self.plan.save()
+        self.credentials.write_text('preserve this file')
+        with self.assertRaises(CommandError):
+            self.provision_access()
+        self.assertEqual(self.credentials.read_text(), 'preserve this file')
+        self.assertFalse(get_user_model().objects.filter(username='fixture_slabs').exists())
+
     def client_for(self, code):
         client = APIClient()
         client.force_authenticate(self.user(code))

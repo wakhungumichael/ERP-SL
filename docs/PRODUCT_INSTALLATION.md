@@ -163,6 +163,20 @@ docker compose --env-file .env -f deployment/products/compose.yml exec backend p
 
 The bootstrap command creates a new organization, branch, administrator, module activations and starter Records roles and metadata. It refuses to reuse an existing organization or reassign an existing username. Do not leave a bootstrap password in a persistent service environment.
 
+### EDRMS QA accounts and installation superuser
+
+An initial installation has only the administrator you supplied to `bootstrap_product`; named QA users are optional. On an existing standalone EDRMS installation, `provision_records_access` creates the nine responsibility accounts from `seed_records_roles` and a local `slabs` installation superuser. It preserves existing accounts, passwords and edited role permissions. It refuses to promote a conflicting username and respects the organization's user allowance. It does not create a SaaS owner organization, commercial plans or Finance users.
+
+From the exported source, using the same private configuration and Compose project as the running installation:
+
+```text
+docker compose --project-name YOUR_PROJECT --env-file .env -f deployment/products/compose.yml run --rm --no-deps -T --interactive=false -v /private/edrms-access:/run/provision --entrypoint python backend backend/manage.py provision_records_access --tenant CLIENT_CODE --owner EXISTING_ADMIN --username-prefix client --superuser-username slabs --credentials-file /run/provision/initial-accounts.json --remove-legacy-roles
+```
+
+Create `/private/edrms-access` as an operator-only directory first (mode 700 on Linux). Use the site's complete Compose overlays when applicable. Select `--branch-id` if the organization has multiple active branches. The generated users are `client_reader`, `client_author`, `client_registry`, `client_approver`, `client_records`, `client_disposition`, `client_legal`, `client_config` and `client_auditor`, plus `slabs`. Each new account has its own generated password, recorded only in the private credentials file. Read that file in your own SSH terminal; do not paste it into chat, logs or shared documents. Change initial passwords through Profile and replace placeholder email addresses before normal use. The existing administrator password is preserved and is not copied into the new file.
+
+`--remove-legacy-roles` removes unused global Finance and Operator groups from this standalone database. If a group has user, workflow or membership references, the command refuses and rolls back rather than discarding assignments. Organization Admin and EDRMS roles are retained. This command refuses the full ERP profile, where Finance may be required. The Invite User role list uses actual API roles instead of inventing Finance/Operator choices when those roles are absent. For a version-6 installation, obtain this command through a verified newer release or the reviewed operator provisioning kit; immutable old packages are not rewritten.
+
 ## Local source installation
 
 Create a Python virtual environment and install `backend/requirements.txt`. Load the environment settings into your shell or into a private `backend/.env`. For a local evaluation, use a new SQLite `DATABASE_URL`, `DEBUG=true`, allowed loopback hosts and the correct frontend origin. Run `python backend/manage.py check`, then `python backend/manage.py migrate --noinput`, and the bootstrap command above without the Docker prefix. Run Django on the configured API port.
