@@ -108,6 +108,7 @@ export function useTenantTheme({ applyTheme = true }: { applyTheme?: boolean } =
 
     return {
       tenantId: organizationId,
+      showDashboard: settings.show_dashboard !== false,
       tenantName: tenant.name || publicSite?.tenant?.name || (user as any)?.organization_name || (user as any)?.tenant_name || 'Organization Workspace',
       tenantCode,
       role,

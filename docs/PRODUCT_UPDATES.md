@@ -2,7 +2,7 @@
 
 Develop shared Core and each business module in the maintained ERP repository. Generate a new standalone package for each supported product that includes those changes. A client installs the selected product's new source package and rebuilds its application containers; the client does not receive the master ERP repository or create a fresh database.
 
-The supported policy is **automatic checking, administrator approval, operator installation**. The application checks for published versions and verifies signed update notices and downloaded archives. Approving a download does not run Docker commands or database migrations. A deployment operator performs the controlled installation below. There is no unattended installer or Docker socket mounted in the web application.
+The supported policy is **automatic checking and administrator-approved installation**. On Linux Docker installations with the local installer configured, an administrator approves installation from **Organization Settings → Governance and maintenance → System updates**. A separate operator-owned host agent prepares the release, backs up data, applies migrations and replaces application containers. The web application has no Docker socket or shell execution capability. Manual download/operator installation remains available when the agent is not configured or the host is offline.
 
 ## What each person does
 
@@ -11,8 +11,8 @@ The supported policy is **automatic checking, administrator approval, operator i
 | Developer | Change and test the main repository, including forward migrations for both ERP and the standalone migration family | One maintained fix can flow into all affected products |
 | SaaS build operator | Prepare and select a new clean release snapshot | Future builds use that exact revision |
 | SaaS administrator | Generate a new version, review its verification and release notes, then choose **Publish update** | Compatible licensed clients can discover the release |
-| Client administrator | Open **System updates**, review the version/notes, choose **Approve and download update** | A verified source ZIP is downloaded for the operator |
-| Client deployment operator | Stage the ZIP, make a cold backup, migrate and replace application containers | The existing installation runs the new code with its existing data |
+| Client administrator | Open **Organization Settings → System updates**, review the version/notes, choose **Approve and install update** and confirm | A verified installation job is queued on this installation |
+| Client deployment operator | Set up the local agent once; investigate any recovery warning | The agent performs approved upgrades; manual installation remains a fallback |
 
 ## 1. Prepare the next version in the main repository
 
@@ -40,7 +40,42 @@ The included Celery worker and scheduler check hourly when `SL_PRODUCT_UPDATE_CH
 
 The authority checks the annual entitlement, product, modules, installed release and publication before offering a download. The client verifies the signed notice with its pinned public key and checks the downloaded byte count and SHA256. A failed or unavailable check does not install anything. Releasing code, approving an update and renewing a licence are separate actions. An update does not extend the current annual expiry.
 
-After approval, save the ZIP and its displayed SHA256 in the deployment handoff. The running version stays unchanged until installation and restart. A deployment operator needs Docker Engine/Compose, Python 3.11+ for the staging/backup helpers, and access to the current private installation directory. No host Node or frontend toolchain is required; the Docker build installs the product dependencies.
+For manual delivery, use **Download for operator** and retain the ZIP and its displayed SHA256 in the protected deployment handoff. Downloading does not install it. The local installer needs Linux, Docker Engine/Compose, Python 3.12+, at least 5 GiB free disk before preparation, and access to the current private installation directory. No host Node or frontend toolchain is required; Docker builds the product dependencies.
+
+### One-time setup of administrator installation
+
+An existing installation first needs an operator upgrade to a version containing the agent and `product_installation_agent` management command. Older versions cannot install a feature that they do not contain. Never enable the agent on an unversioned development checkout.
+
+Use this directory structure on the client host:
+
+```text
+/srv/sl-product/current -> releases/<installed-release>
+/srv/sl-product/releases/
+/srv/sl-product/backups/
+/srv/sl-product/private/installation-agent.json
+```
+
+Each release must have `PRODUCT.json` and its existing private `.env`. Use a stable Compose project and existing named volumes. Copy `deployment/products/installation-agent.example.json` into the private configuration path, set its real base directory/project, list every Compose overlay in the same order as normal startup, and set the real HTTPS health URL(s). Use `{release}` for files inside a release. For a private QA certificate, set `health_ca` to the trusted CA file. Certificate validation is always enabled. Keep the licence certificate at the packaged default `/app/backend/private_config/product.license`.
+
+Protect the configuration with mode `600`, owned by the deployment operator, and keep its directory private. Run the agent as that operator, which already has Docker access. The API container must not have the Docker socket mounted. The operator can adapt `deployment/products/sl-product-updates.service.example` and install it as a systemd service:
+
+```text
+python3 /srv/sl-product/current/deployment/products/installation-agent.py --config /srv/sl-product/private/installation-agent.json
+```
+
+The foreground command is useful for a first check. Configure systemd for persistent startup; a foreground terminal alone is not durable. **System updates → Local installer: Connected** confirms the private heartbeat. Signing keys remain on the SaaS authority; this host needs only its own licence and public verification key.
+
+### What happens after Approve and install
+
+1. The API downloads the exact approved, signed release into private storage. It checks the deployment, product, modules, expiry, byte count and SHA256. A second active job is refused.
+2. The host agent revalidates the signed approval and archive inventory. It retains current runtime images and stages the compatible release into a new directory.
+3. It builds the new application images while existing containers remain running. It pauses the scheduler, waits up to ten minutes for background jobs and Office editors to close, then makes a consistent cold database/document/configuration backup. Do not leave an Office editor open during approval.
+4. It applies forward migrations and replaces the four application services under the original project name. PostgreSQL, Redis, ONLYOFFICE, TLS and their volumes remain in place. A brief application interruption is expected during backup, migration and restart.
+5. Trusted HTTPS health checks must pass before the current release pointer changes. The screen reports **succeeded** and the new installed version. A failed upgrade restores old application images; if migrations started, it first restores the matching database and private document/configuration backup.
+
+The original annual licence, deployment ID, accounts, documents and private environment are retained. The private agent log/journal and backup remain on the client host. Windows and other deployment types can still use the verified download/manual procedure below; the included host agent targets Linux Docker.
+
+If the host loses power or the agent is killed during installation, it stops further jobs and reports **recovery required**. The operator must inspect the protected job journal and matching backup, restore a consistent database/document pair if needed, verify health and reconcile installer state before restarting the service. Do not clear a recovery warning or start old code against a changed database blindly. Rehearse recovery on a disposable restored installation before enabling administrator installation in production.
 
 **Existing release `5` needs a one-time manual upgrade to a package containing this feature.** It cannot show a screen that was added after it was built. After that upgrade, release identity is embedded in the backend and subsequent published versions can be discovered. For an offline client, set `SL_PRODUCT_UPDATE_CHECKS=false` and transfer a verified package and its trusted checksum through the approved manual channel.
 
@@ -119,4 +154,4 @@ If build or backup fails before a new migration starts, use the old release dire
 
 If a new migration started, keep all application services stopped while the operator assesses recovery. Old code must not be started against a changed database without an explicitly tested compatibility guarantee. Restore the matching database and private-storage backup into the same installation through the client's tested restore procedure, restore its private configuration, and start the old code using the image override saved in `rollback-images.json` (add `-f <backup-path>/rollback-images.json` after the old Compose file and use `up -d --no-build`). Database restoration must target an empty/restored database, not assume `pg_restore --clean` removes objects introduced by the failed release. The backup is the recovery point; work after that point is not recovered by a rollback. Never substitute a new deployment UUID or silently create a new database.
 
-The staging and backup helpers do not automate database restoration, destructive storage replacement or an unattended installation. Those actions remain with the deployment operator. Rehearse this restore procedure before the client's first production upgrade.
+The standalone staging and backup helpers leave restoration to the deployment operator. The separately configured administrator-approved agent implements the paired restore automatically for its own failed job, into an empty recreated installation database. An interrupted host or failed recovery still requires an operator. Rehearse this restore procedure before the client's first production upgrade.

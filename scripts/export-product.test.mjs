@@ -73,6 +73,9 @@ const runtime = JSON.parse(
 );
 assert.deepEqual(runtime.release, provenance);
 assert.equal(runtime.migration_family, "edrms");
+const clientProduct = fs.readFileSync(path.join(output, "artifacts/erp-ui/src/lib/product-config.ts"), "utf8");
+assert.match(clientProduct, /"standalone": true/);
+assert.match(clientProduct, /"profile": "edrms"/);
 assert.match(app, /path="\/platform\/system-updates"/);
 for (const file of [
   "docs/PRODUCT_UPDATES.md",

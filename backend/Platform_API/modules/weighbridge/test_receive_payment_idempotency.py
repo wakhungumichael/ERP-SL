@@ -104,6 +104,37 @@ class ReceivePaymentIdempotencyTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data["payment_status"], "Paid")
 
+    def test_manual_approval_explains_payment_blocker_and_payment_clears_it(self):
+        self.tx.status = 'Draft'
+        self.tx.manual_weight_capture = True
+        self.tx.approval_status = False
+        self.tx.save()
+        response = self.client.post(reverse('wb-transaction-approve', kwargs={'pk': self.tx.pk}), {}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(response.data['payment_pending'])
+        self.assertIn('Payment is pending', response.data['message'])
+        self.assertIn('first weight', response.data['message'])
+        context = self.client.get(reverse('wb-workflow-context'), {'vehicle_id': self.tx.vehicle_id})
+        self.assertEqual(context.status_code, 200, context.data)
+        self.assertEqual(context.data['first_weight_blocker']['id'], self.tx.pk)
+        self.assertIn('Payment is pending', context.data['first_weight_blocker']['message'])
+        paid = self._post_receive_payment()
+        self.assertEqual(paid.status_code, 200, paid.data)
+        context = self.client.get(reverse('wb-workflow-context'), {'vehicle_id': self.tx.vehicle_id})
+        self.assertIsNone(context.data['first_weight_blocker'])
+
+    def test_manual_debt_approval_has_no_payment_blocker(self):
+        self.tx.status = 'Draft'
+        self.tx.manual_weight_capture = True
+        self.tx.approval_status = False
+        self.tx.payment_mode = 'Debt'
+        self.tx.save()
+        response = self.client.post(reverse('wb-transaction-approve', kwargs={'pk': self.tx.pk}), {}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertFalse(response.data['payment_pending'])
+        context = self.client.get(reverse('wb-workflow-context'), {'vehicle_id': self.tx.vehicle_id})
+        self.assertIsNone(context.data['first_weight_blocker'])
+
     def test_second_payment_returns_400(self):
         """Second POST on an already-Paid transaction returns 400."""
         first = self._post_receive_payment()

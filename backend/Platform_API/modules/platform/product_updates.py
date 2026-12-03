@@ -109,6 +109,21 @@ class InstallationUpdates(ProductAPIView):
         return Response(update_status())
 
 
+class InstallationUpdateInstall(ProductAPIView):
+    permission_classes = [InstallationAdmin]
+
+    def post(self, request):
+        from Platform_Core.product_installation import approve_installation
+        try:
+            installer = approve_installation(request.data.get('release_id'), request.user)
+        except (ValidationError, OSError, requests.RequestException) as error:
+            detail = '; '.join(error.messages) if isinstance(error, ValidationError) else 'The installation could not be queued. Refresh and try again.'
+            return Response({'detail': detail}, status=400)
+        from Platform_Core.models import ProductUpdateState
+        log_business_event(event_group='product_updates', event_type='product_update_installation_approved',
+                           actor=request.user, obj=ProductUpdateState.objects.get(pk=1), metadata={'release_id': request.data.get('release_id')})
+        return Response(installer, status=202)
+
 class InstallationUpdateDownload(ProductAPIView):
     permission_classes = [InstallationAdmin]
 

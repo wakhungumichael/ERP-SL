@@ -1,0 +1,7 @@
+{
+  "base": "/srv/sl-product",
+  "project": "client-edrms",
+  "compose_files": ["{release}/deployment/products/compose.yml"],
+  "health_urls": ["https://edrms.example.org/api/healthz"],
+  "health_ca": null
+}

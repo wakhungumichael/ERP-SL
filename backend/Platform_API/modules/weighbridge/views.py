@@ -197,6 +197,18 @@ class VehicleSerializer(serializers.ModelSerializer):
     def get_vehicle_type_name(self, obj):
         return getattr(getattr(obj, "vehicle_type", None), "name", "")
 
+    def validate(self, attrs):
+        request = self.context.get('request')
+        tenant = (getattr(self.instance, 'tenant', None) or
+                  getattr(getattr(self.instance, 'customer', None), 'tenant', None) or
+                  (_get_request_user_tenant(request.user) if request else None))
+        if tenant:
+            for key in ['customer', 'vehicle_type']:
+                value = attrs.get(key)
+                if value is not None and value.tenant_id not in (None, tenant.pk):
+                    raise serializers.ValidationError({key: 'Choose an entry from this organization.'})
+        return attrs
+
     def validate_number_plate(self, value):
         display_value = " ".join(str(value or "").upper().split())
         compact_value = normalize_plate(display_value)
@@ -777,6 +789,24 @@ def _blocks_new_first_weight(transaction):
     )
 
 
+def _first_weight_block_message(transaction):
+    reference = f"TX-{transaction.id:05d}"
+    if (transaction.status or '').lower() == 'draft':
+        return f"{reference} is a draft. Complete its approval, then record any required payment before capturing another first weight."
+    return f"Payment is pending for {reference} ({transaction.payment_mode or 'payment method not selected'}). Record payment on that ticket before capturing another first weight."
+
+
+def _approval_result(transaction):
+    payment_pending = _transaction_requires_payment(transaction) and (transaction.payment_status or '').strip().lower() == 'pending' and (transaction.payment_mode or '').strip().lower() != 'debt'
+    return {
+        'payment_pending': payment_pending,
+        'message': ('Transaction approved. Payment is pending; use Receive Payment to record it.' +
+                    (' Another first weight for this vehicle remains blocked until payment is recorded.' if _blocks_new_first_weight(transaction) else ''))
+                   if payment_pending else 'Transaction approved and completed.',
+        'transaction': TransactionSerializer(transaction).data,
+    }
+
+
 def _find_open_transaction_duplicate(*, tenant, vehicle, flow_kind, exclude_pk=None):
     qs = Transaction.objects.filter(vehicle=vehicle)
     if tenant is None:
@@ -1289,11 +1319,7 @@ class TransactionListCreateView(generics.ListCreateAPIView):
         if duplicate:
             flow_label = (getattr(getattr(duplicate, "operation_type", None), "name", None) or duplicate.weight_type or flow_kind).strip()
             if flow_kind == "first":
-                message = (
-                    f"Vehicle {vehicle.number_plate} already has an unfinished or unsettled {flow_label} "
-                    f"(TX-{duplicate.id:05d}). Complete the draft or record payment before capturing another first weight. "
-                    "Debt transactions remain printable and do not block future visits."
-                )
+                message = _first_weight_block_message(duplicate)
             else:
                 message = (
                     f"Vehicle {vehicle.number_plate} already has an active open {flow_label} transaction "
@@ -1427,6 +1453,10 @@ class WorkflowContextView(APIView):
             for tx in tx_qs.filter(vehicle=vehicle, status__in=OPEN_TRANSACTION_STATUSES).order_by("-updated_at", "-created_at", "-id")[:10]
         ]
 
+        first_weight_blocker = next((tx for tx in tx_qs.filter(vehicle=vehicle, paired=False)
+                                    .filter(_flow_filter_q('first')).select_related('operation_type').order_by('-updated_at', '-created_at', '-id')
+                                    if _blocks_new_first_weight(tx)), None)
+
         has_pending = first_weight_tx is not None
 
         return Response({
@@ -1441,6 +1471,13 @@ class WorkflowContextView(APIView):
             "first_weight_transaction": TransactionSerializer(first_weight_tx).data if has_pending else None,
             "latest_transaction_defaults": _transaction_prefill_defaults(latest_tx),
             "open_transactions": open_transactions,
+            "first_weight_blocker": ({
+                "id": first_weight_blocker.pk, "status": first_weight_blocker.status, "flow_kind": "first",
+                "weight_type": first_weight_blocker.weight_type,
+                "operation_type_name": getattr(first_weight_blocker.operation_type, 'name', '') or 'First weight',
+                "payment_mode": first_weight_blocker.payment_mode, "payment_status": first_weight_blocker.payment_status,
+                "message": _first_weight_block_message(first_weight_blocker),
+            } if first_weight_blocker else None),
             "max_first_weight_age_days": max_age_days,
             "message": (
                 f"Vehicle {vehicle.number_plate} has a pending first weight of "
@@ -1842,7 +1879,7 @@ class TransactionApproveView(APIView):
 
         tx.last_modified_by = request.user
         _approve_transaction(tx)
-        return Response({"message": "Transaction approved and completed.", "transaction": TransactionSerializer(tx).data})
+        return Response(_approval_result(tx))
 
 
 class TransactionRecallView(APIView):

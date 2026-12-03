@@ -35,12 +35,13 @@ type Status = {
     sha256: string;
   } | null;
   approved_release: string | null;
+  installer?: { online: boolean; job: { id: string; status: string; version: string; message: string; updated_at: string } | null };
 };
 
 export default function SystemUpdates() {
   const { token } = useAuth();
   const { toast } = useToast();
-  const [approve, setApprove] = useState(false);
+  const [approve, setApprove] = useState<'install' | 'download' | null>(null);
   async function request(method = "GET", path = "", data?: unknown) {
     const response = await fetch(`/api/platform/installation-updates/${path}`, {
       method,
@@ -64,7 +65,15 @@ export default function SystemUpdates() {
     queryKey: ["installation-updates", token],
     enabled: !!token,
     queryFn: async () => (await request()).json() as Promise<Status>,
-    refetchInterval: 60000,
+    refetchInterval: query => {
+      const phase = query.state.data?.installer?.job?.status;
+      return phase && !['succeeded', 'failed', 'rolled_back'].includes(phase) ? 5000 : 60000;
+    },
+  });
+  const install = useMutation({
+    mutationFn: () => request('POST', 'install/', { release_id: status.data?.available?.release_id }),
+    onSuccess: () => { setApprove(null); void status.refetch(); toast({ title: 'Installation approved', description: 'The local installer will prepare the update, make a backup and restart the application.' }); },
+    onError: (error: Error) => toast({ title: 'Installation could not start', description: error.message, variant: 'destructive' }),
   });
   const check = useMutation({
     mutationFn: () => request("POST", "", {}),
@@ -90,7 +99,7 @@ export default function SystemUpdates() {
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     },
     onSuccess: () => {
-      setApprove(false);
+      setApprove(null);
       status.refetch();
       toast({
         title: "Update approved and downloaded",
@@ -106,6 +115,9 @@ export default function SystemUpdates() {
       }),
   });
   const info = status.data;
+  const job = info?.installer?.job;
+  const activeJob = !!job && !['succeeded', 'failed', 'rolled_back'].includes(job.status);
+  const busy = download.isPending || install.isPending || activeJob;
   return (
     <div className="space-y-5">
       <ERPPageTitle className="text-2xl font-semibold">
@@ -162,12 +174,14 @@ export default function SystemUpdates() {
                   update discovery.
                 </p>
               )}
+              <p className="text-sm">Local installer: {info.installer?.online ? 'Connected' : 'Offline — an operator must set it up or reconnect it before installation.'}</p>
+              {job && <div role="status" className="space-y-1 rounded border p-4"><p className="font-medium">Update {job.version}: {job.status.replaceAll('_', ' ')}</p><p className="text-sm">{job.message}</p>{activeJob && <p className="text-sm text-muted-foreground">You can return here after the application restarts. Do not approve another update during installation.</p>}</div>}
               <Button
                 disabled={
                   !info.configured ||
                   !info.installation.release ||
                   check.isPending ||
-                  download.isPending
+                  busy
                 }
                 onClick={() => check.mutate()}
               >
@@ -194,11 +208,12 @@ export default function SystemUpdates() {
                     SHA256: {info.available.sha256}
                   </p>
                   <Button
-                    disabled={download.isPending || check.isPending}
-                    onClick={() => setApprove(true)}
+                    disabled={busy || check.isPending || !info.installer?.online}
+                    onClick={() => setApprove('install')}
                   >
-                    Approve and download update
+                    Approve and install update
                   </Button>
+                  <Button variant="outline" disabled={busy || check.isPending} onClick={() => setApprove('download')}>Download for operator</Button>
                   {info.approved_release === info.available.release_id && (
                     <p className="text-sm">
                       This update was approved for download. Installed version
@@ -214,18 +229,15 @@ export default function SystemUpdates() {
                 )
               )}
               <p className="text-sm text-muted-foreground">
-                Installation requires your deployment operator to back up the
-                existing database and document volumes, then replace the
-                application containers using the same project name and
-                deployment ID. A code update does not renew the annual licence.
+                Administrator approval starts the separately configured local installer. It builds while the current version runs, waits for Office editors and background jobs, backs up existing data and replaces the application containers. A short maintenance interruption is required. A code update does not renew the annual licence.
               </p>
             </>
           )}
         </>
       )}
       <AlertDialog
-        open={approve}
-        onOpenChange={(open) => !download.isPending && setApprove(open)}
+        open={approve !== null}
+        onOpenChange={(open) => !download.isPending && !install.isPending && !open && setApprove(null)}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -233,24 +245,21 @@ export default function SystemUpdates() {
               Approve update {info?.available?.version}?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Approve and download the verified source ZIP for your deployment
-              operator. Arrange a backup and maintenance window before
-              installation. This action does not replace containers or change
-              the database.
+              {approve === 'install' ? 'Install this verified release on this system? Close Office editors first. The installer backs up the database and documents, applies migrations and briefly restarts the application. Failed health checks trigger restoration of the previous version and its matching backup. Your annual licence expiry stays unchanged.' : 'Download the verified source ZIP for your deployment operator. Downloading does not install the update or change the database.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={download.isPending}>
+            <AlertDialogCancel disabled={download.isPending || install.isPending}>
               Cancel
             </AlertDialogCancel>
             <AlertDialogAction
-              disabled={download.isPending}
+              disabled={download.isPending || install.isPending}
               onClick={(event) => {
                 event.preventDefault();
-                download.mutate();
+                if (approve === 'install') install.mutate(); else download.mutate();
               }}
             >
-              {download.isPending ? "Downloading..." : "Approve and download"}
+              {install.isPending ? 'Queuing...' : download.isPending ? 'Downloading...' : approve === 'install' ? 'Approve and install' : 'Approve and download'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

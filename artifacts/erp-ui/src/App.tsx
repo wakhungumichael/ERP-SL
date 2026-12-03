@@ -25,6 +25,7 @@ import { AuthProvider } from "@/context/auth-context";
 
 import { useAuth } from "@/context/use-auth";
 import { isPublicRoute, signInPath } from "@/lib/auth-navigation";
+import { IS_STANDALONE } from "@/lib/product-config";
 import type { AppRole } from "@/lib/roles";
 import { CAN_VIEW_REPORTS_WORKSPACE } from "@/lib/roles";
 import Login from "@/pages/login";
@@ -198,7 +199,7 @@ function Router() {
 
     if (isAuthenticated && user) return <WorkspaceHome />;
 
-    return <LandingPage />;
+    return IS_STANDALONE ? <Login /> : <LandingPage />;
   }, [token, isLoading, isAuthenticated, user]);
 
   const routeContent = useMemo(() => (
@@ -689,6 +690,9 @@ function Router() {
     </Switch>
   ), [homeContent, role]);
   const [path] = useLocation();
+  if (IS_STANDALONE && /^\/landing(?:\/|$)/.test(path)) {
+    return <Redirect to={isAuthenticated ? "/home" : "/login"} replace />;
+  }
   const publicPage = isPublicRoute(path);
   // Gate the whole workspace before mounting any private page or its queries.
   // A token string or cached profile alone does not establish identity.

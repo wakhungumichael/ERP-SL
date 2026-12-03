@@ -140,6 +140,21 @@ class WeighbridgeMutationPermissionTests(TestCase):
         self.vehicle.refresh_from_db()
         self.assertTrue(self.vehicle.is_active)
 
+    def test_vehicle_editor_can_update_plate_customer_and_type_without_crossing_tenants(self):
+        self.user.user_permissions.add(Permission.objects.get(content_type__app_label='SL_Weighbridge', codename='change_vehicle'))
+        response = self.client.patch(reverse('wb-vehicle-detail', kwargs={'pk': self.vehicle.pk}),
+                                     {'number_plate': 'KDA102A', 'is_active': False}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.number_plate, 'KDA102A')
+        self.assertFalse(self.vehicle.is_active)
+        foreign = Tenant.objects.create(code='foreign-vehicle-owner', name='Foreign')
+        customer = Customer.objects.create(tenant=foreign, name='Foreign customer', phone_number='0700000099')
+        denied = self.client.patch(reverse('wb-vehicle-detail', kwargs={'pk': self.vehicle.pk}), {'customer': customer.pk}, format='json')
+        self.assertEqual(denied.status_code, 400, denied.data)
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.customer_id, self.customer.pk)
+
 
 class TransactionVehicleTypeLockTests(TestCase):
     def setUp(self):

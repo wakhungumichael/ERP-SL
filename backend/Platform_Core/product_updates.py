@@ -142,6 +142,7 @@ def check_updates():
 
 
 def update_status():
+    from .product_installation import agent_status
     info = installation_info()
     state, _ = ProductUpdateState.objects.get_or_create(pk=1)
     available = None
@@ -156,7 +157,7 @@ def update_status():
         "configured": bool(settings.SL_LICENSE_AUTHORITY_URL and settings.SL_LICENSE_KEY and settings.SL_LICENSE_PUBLIC_KEY),
         "checked_at": state.checked_at, "error": state.error, "available": available,
         "approved_release": state.approved_release, "approved_at": state.approved_at,
-        "installation_method": "operator_approved_source_package"}
+        "installation_method": "admin_approved_local_agent", "installer": agent_status()}
 
 
 def approved_download(release_id):

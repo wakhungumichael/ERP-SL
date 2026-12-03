@@ -127,10 +127,11 @@ interface RoleUser {
 async function directory<T>(
   token: string,
   resource: "roles" | "users",
+  organizationId?: number,
 ): Promise<T[]> {
   const rows: T[] = [];
   for (let page = 1; ; page += 1) {
-    const result = await api(token, `/${resource}/?page_size=100&page=${page}`);
+    const result = await api(token, `/${resource}/?page_size=100&page=${page}${organizationId ? `&tenant_id=${organizationId}` : ''}`);
     if (Array.isArray(result)) return result;
     rows.push(...(result.results ?? []));
     if (!result.next) return rows;
@@ -422,9 +423,11 @@ function roleLabel(role: Role) {
 function CreateRoleDialog({
   open,
   onClose,
+  organizationId,
 }: {
   open: boolean;
   onClose: () => void;
+  organizationId?: number;
 }) {
   const { token } = useAuth();
   const { toast } = useToast();
@@ -432,7 +435,7 @@ function CreateRoleDialog({
   const [name, setName] = useState("");
 
   const mutation = useMutation({
-    mutationFn: () => api(token!, "/roles/", "POST", { name }),
+    mutationFn: () => api(token!, `/roles/${organizationId ? `?tenant_id=${organizationId}` : ''}`, "POST", { name }),
     onSuccess: () => {
       toast({ title: "Role created" });
       qc.invalidateQueries({ queryKey: ["roles"] });
@@ -1038,17 +1041,19 @@ function PermissionMatrix({
 function AssignUsersPanel({
   role,
   onChanged,
+  organizationId,
 }: {
   role: Role;
   onChanged: () => void;
+  organizationId?: number;
 }) {
   const { token, refreshUser } = useAuth();
   const { toast } = useToast();
   const qc = useQueryClient();
   const [removeTarget, setRemoveTarget] = useState<RoleUser | null>(null);
   const users = useQuery({
-    queryKey: ["users-for-roles", "directory"],
-    queryFn: () => directory<RoleUser>(token!, "users"),
+    queryKey: ["users-for-roles", "directory", organizationId],
+    queryFn: () => directory<RoleUser>(token!, "users", organizationId),
     enabled: !!token,
   });
   const assigned = (user: RoleUser) =>
@@ -1226,7 +1231,7 @@ function AssignUsersPanel({
 
 type RoleAction = { kind: "permissions" | "users" | "rename"; role: Role };
 
-export default function Roles() {
+export default function Roles({ organizationId, embedded = false }: { organizationId?: number; embedded?: boolean } = {}) {
   const { token, refreshUser } = useAuth();
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -1237,8 +1242,8 @@ export default function Roles() {
   const [permissionDirty, setPermissionDirty] = useState(false);
   const [permissionSaving, setPermissionSaving] = useState(false);
   const roles = useQuery({
-    queryKey: ["roles", "directory"],
-    queryFn: () => directory<Role>(token!, "roles"),
+    queryKey: ["roles", "directory", organizationId],
+    queryFn: () => directory<Role>(token!, "roles", organizationId),
     enabled: !!token,
   });
   const permissions = useQuery({
@@ -1314,8 +1319,8 @@ export default function Roles() {
     <ERPListingScope>
       <div className="space-y-5">
         <ERPPageHeader
-          title="Roles & Permissions"
-          description="Manage roles, permissions and user assignments."
+          title={embedded ? undefined : "Roles & Permissions"}
+          description={embedded ? undefined : "Manage roles, permissions and user assignments."}
           actions={
             <>
               <Button onClick={() => setShowCreate(true)} className="gap-1.5">
@@ -1423,6 +1428,7 @@ export default function Roles() {
           />
         )}
         <CreateRoleDialog
+          organizationId={organizationId}
           open={showCreate}
           onClose={() => setShowCreate(false)}
         />
@@ -1465,7 +1471,7 @@ export default function Roles() {
                   />
                 ))}
               {action.kind === "users" && (
-                <AssignUsersPanel role={action.role} onChanged={refreshRoles} />
+                <AssignUsersPanel role={action.role} onChanged={refreshRoles} organizationId={organizationId} />
               )}
               {action.kind === "rename" && (
                 <form

@@ -540,13 +540,15 @@ export default function TransactionsList() {
     setBulkRunning(true);
     let successCount = 0;
     let failedCount = 0;
+    let paymentPendingCount = 0;
 
     for (const row of eligibleRows) {
       try {
         if (bulkAction === 'receive_payment') {
           await requestReceivePayment(row.id, paymentMethod, paymentReference);
         } else {
-          await requestTransactionAction(row.id, bulkAction);
+          const result = await requestTransactionAction(row.id, bulkAction);
+          if (bulkAction === 'approve' && result.payment_pending) paymentPendingCount += 1;
         }
         successCount += 1;
       } catch {
@@ -568,14 +570,14 @@ export default function TransactionsList() {
           : bulkAction === 'recall'
             ? 'Bulk recall completed'
             : 'Bulk payment update completed',
-        description: `${successCount} transaction${successCount === 1 ? '' : 's'} updated successfully.`,
+        description: `${successCount} transaction${successCount === 1 ? '' : 's'} updated successfully.${paymentPendingCount ? ` Payment is still pending on ${paymentPendingCount}; use Receive Payment to record it.` : ''}`,
       });
       return;
     }
 
     toast({
       title: 'Bulk action completed with exceptions',
-      description: `${successCount} succeeded, ${failedCount} failed.`,
+      description: `${successCount} succeeded, ${failedCount} failed.${paymentPendingCount ? ` Payment is still pending on ${paymentPendingCount}.` : ''}`,
       variant: failedCount === eligibleRows.length ? 'destructive' : undefined,
     });
   }, [bulkAction, eligibleRowsByAction, paymentMethod, paymentReference, queryClient, requestReceivePayment, requestTransactionAction, selectedRows.length, toast]);

@@ -74,6 +74,7 @@ class ProductUpdateTests(TestCase):
         return override_settings(BASE_DIR=self.base, SL_PRODUCT_AUTHORITY_ENABLED=False, SL_PRODUCT_PROFILE="edrms",
             SL_PRODUCT_MODULES=["records", "platform-core"], SL_DEPLOYMENT_ID=str(self.deployment),
             SL_LICENSE_PUBLIC_KEY=self.trusted, SL_LICENSE_KEY="private-client-key",
+            SL_LICENSE_CERTIFICATE_FILE=str(self.base / 'private_config/product.license'),
             SL_LICENSE_AUTHORITY_URL="https://authority.example")
 
     def test_only_explicitly_published_compatible_newer_builds_are_offered(self):
@@ -141,8 +142,44 @@ class ProductUpdateTests(TestCase):
 
     def test_ordinary_users_cannot_approve_or_publish(self):
         self.client.force_authenticate(self.member)
-        for path in ["installation-updates/", "installation-updates/download/", f"product-releases/{self.candidate.pk}/publication/"]:
+        for path in ["installation-updates/", "installation-updates/download/", "installation-updates/install/", f"product-releases/{self.candidate.pk}/publication/"]:
             self.assertEqual(self.client.post("/api/platform/" + path, {}, format="json").status_code, 403)
+
+    def test_admin_installation_requires_online_agent_and_records_only_verified_approval(self):
+        from Platform_Core.product_installation import heartbeat, claim_installation, installation_progress, read_state, agent_status
+        agent = str(uuid.uuid4())
+        with self.installed():
+            response = self.client.post('/api/platform/installation-updates/install/', {'release_id': str(self.candidate.uid)}, format='json')
+            self.assertEqual(response.status_code, 400)
+            self.assertFalse(read_state('installation.json'))
+            heartbeat(agent)
+            notice = signed_notice(self.candidate, self.entitlement)
+            with patch('Platform_Core.product_updates.requests.post', side_effect=[RemoteResponse(json.dumps({'notice': notice}).encode()), RemoteResponse(b'verified update')]):
+                response = self.client.post('/api/platform/installation-updates/install/', {'release_id': str(self.candidate.uid)}, format='json')
+            self.assertEqual(response.status_code, 202, response.data)
+            self.assertEqual(response.data['job']['status'], 'queued')
+            self.assertNotIn('notice', response.data['job'])
+            self.assertNotIn('archive_path', response.data['job'])
+            job = claim_installation(agent)
+            self.assertEqual(job['release']['release_id'], str(self.candidate.uid))
+            self.assertIsNone(claim_installation(str(uuid.uuid4())))
+            with self.assertRaises(ValidationError): installation_progress(job['id'], str(uuid.uuid4()), 'installing')
+            with self.assertRaises(ValidationError): installation_progress(job['id'], agent, 'succeeded')
+            installation_progress(job['id'], agent, 'failed')
+            self.assertEqual(agent_status()['job']['status'], 'failed')
+            self.assertEqual(update_status()['installation']['release']['version'], '1')
+
+    def test_agent_rechecks_private_approved_archive_before_installation(self):
+        from Platform_Core.product_installation import heartbeat, approve_installation, claim_installation, read_state, state_root
+        agent = str(uuid.uuid4())
+        with self.installed():
+            heartbeat(agent)
+            notice = signed_notice(self.candidate, self.entitlement)
+            with patch('Platform_Core.product_updates.requests.post', side_effect=[RemoteResponse(json.dumps({'notice': notice}).encode()), RemoteResponse(b'verified update')]):
+                approve_installation(str(self.candidate.uid), self.admin)
+            job = read_state('installation.json')
+            (state_root() / (job['id'] + '.zip')).write_bytes(b'tampered update')
+            with self.assertRaises(ValidationError): claim_installation(agent)
 
     def test_unknown_baseline_and_foreign_deployment_are_rejected(self):
         self.assertEqual(self.feed(installed_release_id=str(uuid.uuid4())).status_code, 400)

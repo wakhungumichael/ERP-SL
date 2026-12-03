@@ -15,6 +15,12 @@ def default_product_license_required():
     return bool(json.loads(distribution.read_text(encoding="utf-8")).get("license_required", False)) if distribution.exists() else False
 
 
+def is_standalone_product():
+    """An exported product has installation-level capabilities, even for ERP."""
+    from django.conf import settings
+    return settings.SL_PRODUCT_PROFILE != "erp" or Path(__file__).with_name("distribution.json").exists()
+
+
 def load_product(name):
     manifest = json.loads(Path(__file__).with_name("products.json").read_text(encoding="utf-8"))
     if manifest.get("schema_version") != 1:

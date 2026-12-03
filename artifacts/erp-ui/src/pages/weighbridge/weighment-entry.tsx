@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useEffect, useMemo, useState } from 'react';
-import { useLocation } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { useCreateTransaction, getListTransactionsQueryKey } from '@workspace/api-client-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/use-auth';
@@ -67,6 +67,9 @@ type WorkflowContextOpenTransaction = {
   flow_kind: string;
   weight_type: string;
   operation_type_name: string;
+  message?: string;
+  payment_status?: string;
+  payment_mode?: string;
 };
 
 type WorkflowContextPayload = {
@@ -76,6 +79,7 @@ type WorkflowContextPayload = {
   message?: string;
   latest_transaction_defaults?: WorkflowContextDefaults | null;
   open_transactions?: WorkflowContextOpenTransaction[];
+  first_weight_blocker?: WorkflowContextOpenTransaction | null;
 };
 
 const MANUAL_EVIDENCE_MAX_BYTES = 8 * 1024 * 1024;
@@ -463,7 +467,7 @@ export default function WeighmentEntryPage({ preferredFlow = 'first' }: { prefer
   const selectedFlowKind = selectedOperation?.flow_kind ?? preferredFlow;
   const openTransactions = workflowContext?.open_transactions ?? [];
   const currentFlowOpenTransaction = openTransactions.find((row) => row.flow_kind === selectedFlowKind) ?? null;
-  const duplicateOpenFirstWeight = !isSecondFlow && selectedFlowKind === 'first' ? currentFlowOpenTransaction : null;
+  const duplicateOpenFirstWeight = !isSecondFlow && selectedFlowKind === 'first' ? workflowContext?.first_weight_blocker ?? currentFlowOpenTransaction : null;
   const duplicateOpenSecondWeight = isSecondFlow && currentFlowOpenTransaction && currentFlowOpenTransaction.id !== firstTransaction?.id
     ? currentFlowOpenTransaction
     : null;
@@ -1291,7 +1295,7 @@ export default function WeighmentEntryPage({ preferredFlow = 'first' }: { prefer
                           Shared vehicle: <strong>{selectedEntryVehicle?.number_plate}</strong> is registered to <strong>{selectedEntryVehicle?.customer_name}</strong>, but this weighment will be billed to <strong>{selectedCustomer?.name}</strong>.
                         </div>
                       ) : null}
-                      {duplicateOpenFirstWeight ? <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 md:col-span-2">Open draft found for this vehicle: <span className="font-mono font-bold">TX-{String(duplicateOpenFirstWeight.id).padStart(5, '0')}</span>. Complete or approve that {duplicateOpenFirstWeight.operation_type_name.toLowerCase()} record before saving another one.</div> : null}
+                      {duplicateOpenFirstWeight ? <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 md:col-span-2"><p>{duplicateOpenFirstWeight.message || `TX-${String(duplicateOpenFirstWeight.id).padStart(5, '0')} is still open. Complete approval and any required payment before saving another first weight.`}</p><Link className="mt-2 inline-block font-semibold underline" href={`/transactions/${duplicateOpenFirstWeight.id}`}>Open ticket and payment details</Link></div> : null}
                     </div>
                   </section>
                   <div className="grid gap-3 xl:grid-cols-2">

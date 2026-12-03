@@ -2,6 +2,16 @@
 
 Home is the pinned default workspace. It shows notifications, pending workflow activities, and assigned tasks using the current organization, branch, and role. The performance Dashboard remains a separate page.
 
+## Organization Settings
+
+Open **Organization Settings** from the system menu. Its overview uses collapsible groups and links to individual screens, each with a return link to the overview.
+
+- **Organization → Workspace → Show Dashboard** controls whether the performance Dashboard is shown for the organization. Save Workspace Settings to apply it. Home stays available; existing Dashboard tabs show a return-to-Home message while it is hidden. This preference does not change data permissions.
+- **Access and communication → User management** opens Users or Roles and permissions. Both screens use the selected organization. Users and Roles have no separate sidebar entries.
+- **Governance and maintenance** contains Workflow Center, Audit Logs, Backups and System updates. Their former direct URLs still work, with the same administrator permissions. Their separate sidebar entries are removed.
+- **Standalone products** show their provisioned organization only. Public Site, subscription marketing, organization creation and the organization switcher are hidden. The API also rejects organization creation, even for a superadmin. Initial organization provisioning remains an operator setup task.
+- Standalone sign-in uses one form for installation superadmins and organization users. It validates credentials before selecting an allowed membership; it does not search unrelated organizations to grant access. SaaS keeps its organization sign-in and onboarding workflows.
+
 ## Tabs and pages
 
 - Open modules from the left menu. Each module opens or focuses a workspace tab.
@@ -40,6 +50,7 @@ In another terminal:
 
 ```bash
 pnpm run test:workspace-ui
+pnpm run test:product-workspace
 ```
 
 Set `UI_TEST_URL` to use another local test port. Screenshots and temporary test output are written under `tmp/workspace-ui/`.

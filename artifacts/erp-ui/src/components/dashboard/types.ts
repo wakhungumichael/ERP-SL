@@ -65,6 +65,7 @@ export interface DashboardTenantContextValue {
   activeModuleSlugs: string[];
   branding: DashboardBranding;
   sections: NavSection[];
+  showDashboard?: boolean;
 }
 
 export interface DashboardWidgetComponentProps {

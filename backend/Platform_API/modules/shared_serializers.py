@@ -935,6 +935,7 @@ class TenantSettingsSerializer(serializers.ModelSerializer):
             "smtp_host", "smtp_port", "smtp_user", "smtp_password", "smtp_use_tls", "smtp_use_ssl",
             "smtp_allow_insecure_ssl", "smtp_password_configured",
             "session_timeout_minutes",
+            "show_dashboard",
             "default_payment_terms_days",
             "teller_receipt_latest_records", "teller_receipt_max_age_hours",
             "allow_shared_weighbridge_vehicles",

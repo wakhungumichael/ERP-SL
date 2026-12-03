@@ -234,6 +234,7 @@ urlpatterns = [
     path("product-updates/download/", product_updates.LicensedUpdateFeed.as_view(download=True)),
     path("installation-updates/", product_updates.InstallationUpdates.as_view()),
     path("installation-updates/download/", product_updates.InstallationUpdateDownload.as_view()),
+    path("installation-updates/install/", product_updates.InstallationUpdateInstall.as_view()),
     path("product-entitlements/<int:pk>/", products.ProductEntitlementDetail.as_view()),
     path("product-entitlements/<int:pk>/renew/", products.EntitlementAction.as_view(), {"action": "renew"}),
     path("product-entitlements/<int:pk>/revoke/", products.EntitlementAction.as_view(), {"action": "revoke"}),

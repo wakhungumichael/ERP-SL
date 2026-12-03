@@ -33,6 +33,8 @@ function RouteAccess({ children }: { children: ReactNode }) {
     return (
       <p className="p-6 text-sm text-muted-foreground">Loading workspace...</p>
     );
+  if (path === '/dashboard' && tenantContext.showDashboard === false)
+    return <div className="space-y-3 p-6"><p>The Dashboard is hidden by your organization's workspace settings.</p><Button onClick={() => navigate('/home')}>Return Home</Button></div>;
   if (!access.allowed)
     return (
       <div className="mx-auto my-10 max-w-xl rounded-xl border bg-card p-6">

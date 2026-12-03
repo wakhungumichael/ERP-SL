@@ -1137,12 +1137,12 @@ function EditUserDialog({
   );
 }
 
-export default function Users() {
+export default function Users({ organizationId, embedded = false }: { organizationId?: number; embedded?: boolean } = {}) {
   const { token, role, user } = useAuth();
   const { toast } = useToast();
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
-  const [tenantFilter, setTenantFilter] = useState("all");
+  const [tenantFilter, setTenantFilter] = useState(organizationId ? String(organizationId) : "all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [showInvite, setShowInvite] = useState(false);
@@ -1151,7 +1151,7 @@ export default function Users() {
     null,
   );
   const activeInviteTenantId =
-    role === "tenant_admin"
+    organizationId ? String(organizationId) : role === "tenant_admin"
       ? ((user as any)?.organization_id ?? (user as any)?.tenant_id)
         ? String((user as any)?.organization_id ?? (user as any)?.tenant_id)
         : undefined
@@ -1176,7 +1176,7 @@ export default function Users() {
   const { data: tenantsData } = useQuery({
     queryKey: ["tenants-filter"],
     queryFn: () => api(token!, "/tenants/?page_size=100"),
-    enabled: role === "superadmin",
+    enabled: role === "superadmin" && !organizationId,
   });
 
   const { data: branchesData } = useQuery({
@@ -1217,12 +1217,12 @@ export default function Users() {
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
-        <div>
+        {!embedded && <div>
           <ERPPageTitle className="text-2xl font-bold tracking-tight">Users</ERPPageTitle>
           <p className="text-xs text-muted-foreground mt-0.5">
             Manage platform users and organization access
           </p>
-        </div>
+        </div>}
         <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => refetch()}>
             <RefreshCw className="h-3.5 w-3.5" />
@@ -1252,7 +1252,7 @@ export default function Users() {
           />
         </div>} filterSlot={<>
         <></>
-        {role === "superadmin" && (
+        {role === "superadmin" && !organizationId && (
           <Select
             value={tenantFilter}
             onValueChange={(value) => {

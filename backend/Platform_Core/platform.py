@@ -4,6 +4,7 @@ from django.utils import timezone
 from Platform_Core.models import (
     LicenseKey,
     Tenant,
+    TenantSettings,
     TenantSubscription,
     TenantModuleActivation,
     WorkspaceMenuSection,
@@ -283,6 +284,7 @@ def tenant_has_active_module(tenant, *module_slugs):
 
 def build_workspace_navigation(*, user, tenant=None):
     active_module_slugs = get_active_tenant_module_slugs(tenant)
+    show_dashboard = TenantSettings.objects.filter(tenant=tenant).values_list('show_dashboard', flat=True).first() if tenant else True
     has_tenant_context = tenant is not None
     user_group_ids = set(user.groups.values_list("id", flat=True)) if user.is_authenticated else set()
     active_permission_codes = None
@@ -319,6 +321,10 @@ def build_workspace_navigation(*, user, tenant=None):
 
         items = []
         for item in section.items.filter(is_active=True):
+            if item.route_path == '/dashboard' and show_dashboard is False:
+                continue
+            if item.route_path in {'/platform/users', '/platform/roles', '/platform/workflows', '/platform/audit', '/platform/backups', '/platform/system-updates'}:
+                continue  # Access administration now lives in Organization Settings.
             if item.route_path == "/platform/products":
                 from django.conf import settings
                 if not user.is_superuser or not settings.SL_PRODUCT_AUTHORITY_ENABLED:

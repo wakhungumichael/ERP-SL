@@ -220,7 +220,7 @@ function useWorkspaceNav(token: string | null, activeRole: string): NavSection[]
         title: sectionOverride?.title ?? s.title ?? s.name ?? s.label,
         roles: normalizeNavRoles(s.roles),
         items: items.filter((item, index) =>
-          Boolean(item.path) && !['/records/capture', '/records/integrations'].includes(item.path) && items.findIndex((candidate) => candidate.path === item.path) === index,
+          Boolean(item.path) && !['/records/capture', '/records/integrations', '/platform/users', '/platform/roles', '/platform/workflows', '/platform/audit', '/platform/backups', '/platform/system-updates'].includes(item.path) && items.findIndex((candidate) => candidate.path === item.path) === index,
         ),
       };
     }).filter((s: NavSection) => s.title && s.items.length > 0 && s.items.some(item => item.path));
@@ -619,7 +619,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
     return requiredModules.some((moduleSlug) => activeModuleSlugs.has(moduleSlug));
   };
   const canSeeItem = (item: NavSection['items'][number]) =>
-    roleCanSeeItem(item)
+    (item.path !== '/dashboard' || tenantContext.showDashboard !== false)
+    && roleCanSeeItem(item)
     && evaluateWorkspaceRouteAccess({
       path: item.path,
       role: effectiveRole,
@@ -910,7 +911,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-3">
-            {productUpdate.data?.version && <Button size="sm" variant="outline" onClick={() => setLocation('/platform/system-updates')} title={`Review update ${productUpdate.data.version}`}>Update available</Button>}
+            {productUpdate.data?.version && <Button size="sm" variant="outline" onClick={() => setLocation('/platform/organization-settings?section=system-updates')} title={`Review update ${productUpdate.data.version}`}>Update available</Button>}
             <ERPHelpDrawer location={location} />
             {taskAlerts.data?.can_view && <Sheet open={taskAlertsOpen} onOpenChange={setTaskAlertsOpen}>
               <Button variant="ghost" size="icon" onClick={() => setTaskAlertsOpen(true)} aria-label="My task reminders" title="My task reminders" className={`relative ${taskAlerts.data.count > 0 ? 'text-destructive' : 'text-muted-foreground'}`}>

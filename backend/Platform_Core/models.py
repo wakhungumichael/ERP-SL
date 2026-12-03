@@ -1017,6 +1017,7 @@ class TenantSettings(TimeStampedModel):
     accent_color = models.CharField(max_length=7, blank=True, default="")
     sidebar_color = models.CharField(max_length=7, blank=True, default="")
     workspace_name = models.CharField(max_length=120, blank=True)
+    show_dashboard = models.BooleanField(default=True)
     login_page_config = models.JSONField(blank=True, default=dict)
     footer_menu = models.JSONField(blank=True, default=list)
     landing_page_config = models.JSONField(blank=True, default=dict)

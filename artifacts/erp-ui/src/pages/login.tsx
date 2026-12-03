@@ -15,6 +15,7 @@ import { useAuth } from '@/context/use-auth';
 import { getWorkspaceHomePath } from '@/lib/workspace-home';
 import { safeReturnPath } from '@/lib/auth-navigation';
 import { rememberAppOrganization } from '@/lib/app-branding';
+import { IS_STANDALONE } from '@/lib/product-config';
 import { DEFAULT_PUBLIC_SITE, fetchPublicSiteConfig, getCachedPublicSiteConfig, type PublicSiteConfig } from '@/lib/public-site';
 import {
   Dialog,
@@ -134,11 +135,11 @@ function recommendPlanForIndustry(plans: any[], industryId?: number | null) {
 export default function Login() {
   const [, setLocation] = useLocation();
   const [, params] = useRoute('/login/:tenantCode');
-  const isOrganizationLogin = Boolean(params?.tenantCode);
+  const isOrganizationLogin = IS_STANDALONE || Boolean(params?.tenantCode);
   const rememberedTenantCode = typeof window !== 'undefined'
     ? window.localStorage.getItem('sl-erp-tenant-code')
     : null;
-  const tenantCode = params?.tenantCode ?? rememberedTenantCode ?? undefined;
+  const tenantCode = IS_STANDALONE ? undefined : params?.tenantCode ?? rememberedTenantCode ?? undefined;
   const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const requestedIntent = searchParams?.get('intent');
   const requestedPlanId = searchParams?.get('plan') ?? '';
@@ -216,9 +217,9 @@ export default function Login() {
   const [startWithDemo, setStartWithDemo] = useState(true);
   const selectedPlan = plans.find((plan: any) => String(plan.id) === selectedPlanId) ?? recommendedPlan ?? null;
   const logoUrl = site.branding.logo_url?.trim();
-  const landingPageEnabled = site.landing_page.enabled !== false;
+  const landingPageEnabled = !IS_STANDALONE && site.landing_page.enabled !== false;
   const showLandingPageLink = landingPageEnabled && site.login_page.show_landing_page_link !== false;
-  const showPublicRegistration = site.login_page.show_public_registration !== false;
+  const showPublicRegistration = !IS_STANDALONE && site.login_page.show_public_registration !== false;
   const showPricingCard = showLandingPageLink && site.login_page.show_pricing_card !== false;
   useEffect(() => {
     if (isAuthenticated) setLocation(returnPath || getWorkspaceHomePath(role, currentUser as Record<string, unknown> | null));
@@ -231,7 +232,7 @@ export default function Login() {
   }, [preferredPlanId, recommendedPlan?.id, recommendedPlan?.trial_days]);
 
   useEffect(() => {
-    if (requestedIntent === 'register') {
+    if (!IS_STANDALONE && requestedIntent === 'register') {
       setRegisterOpen(true);
     }
     if (requestedPlanId) {
@@ -256,7 +257,7 @@ export default function Login() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     login.mutate(
-      { data: { username, password, tenant_code: params?.tenantCode || undefined } },
+      { data: { username, password, tenant_code: IS_STANDALONE ? undefined : params?.tenantCode || undefined } },
       {
         onSuccess: (raw) => {
           const payload = (raw as Record<string, unknown>)?.data as Record<string, unknown> | undefined;
@@ -563,7 +564,7 @@ export default function Login() {
               </Button>
             </form>
 
-            <div className="mt-5 border-t border-slate-100 pt-5 text-center">
+            {!IS_STANDALONE && <div className="mt-5 border-t border-slate-100 pt-5 text-center">
               <button
                 type="button"
                 onClick={() => {
@@ -576,7 +577,7 @@ export default function Login() {
               >
                 Sign in to another organization
               </button>
-            </div>
+            </div>}
 
             {!isOrganizationLogin && showPublicRegistration ? <div className="mt-5 flex items-center justify-between gap-3 text-sm">
               <span className="text-slate-500">No account yet?</span>

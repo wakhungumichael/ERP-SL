@@ -2,7 +2,14 @@ import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { DOCUMENT_DEFAULT_FIELDS, OrganizationDocumentSettings } from '@/components/documents/organization-document-settings';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useState, useEffect } from 'react';
-import { useSearch } from 'wouter';
+import { Link, useSearch } from 'wouter';
+import { IS_STANDALONE } from '@/lib/product-config';
+import UsersPage from '@/pages/platform/users';
+import RolesPage from '@/pages/platform/roles';
+import WorkflowCenter from '@/pages/platform/workflows';
+import AuditLogsPage from '@/pages/platform/audit-logs';
+import BackupsPage from '@/pages/platform/backups';
+import SystemUpdates from '@/pages/platform/system-updates';
 import OrganizationSetupImport from '@/pages/platform/setup-import';
 import { OrganizationUnits } from '@/components/organization/organization-units';
 import { useAuth } from '@/context/use-auth';
@@ -12,7 +19,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -25,13 +31,16 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { contrastText } from '@/lib/tenant-theme';
 import { invalidateErpBranchQueries } from '@/lib/branches';
-import { ERPPageHeader } from '@/components/erp/workspace/workspace-ui';
+import { ERPWorkspacePage } from '@/components/erp/workspace/workspace-page';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
-import { Check, ChevronsUpDown } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronsUpDown } from 'lucide-react';
 
 const ORGANIZATION_SETTINGS_SECTIONS = [
-  { value: 'company', label: 'Profile', icon: Building2 },
+  { value: 'company', label: 'Organization profile', icon: Building2 },
+  { value: 'workspace', label: 'Workspace', icon: LayoutTemplate },
+  { value: 'subscription', label: 'Subscription', icon: CreditCard },
+  { value: 'billing', label: 'Billing', icon: Smartphone },
   { value: 'branding', label: 'Branding', icon: Palette },
   { value: 'public-site', label: 'Public Site', icon: Globe2 },
   { value: 'email', label: 'Email', icon: Mail },
@@ -39,11 +48,52 @@ const ORGANIZATION_SETTINGS_SECTIONS = [
   { value: 'taxes-charges', label: 'Taxes & Charges', icon: FileText },
   { value: 'workflow-lifecycle', label: 'Workflow Lifecycle', icon: FileText },
   { value: 'security', label: 'Security', icon: UserCheck },
+  { value: 'user-management', label: 'User management', icon: Users },
   { value: 'users', label: 'Users', icon: Users },
+  { value: 'roles', label: 'Roles and permissions', icon: UserCheck },
+  { value: 'workflow-center', label: 'Workflow Center', icon: GitBranch },
+  { value: 'audit-logs', label: 'Audit Logs', icon: Eye },
+  { value: 'backups', label: 'Backups', icon: Copy },
+  { value: 'system-updates', label: 'System updates', icon: RefreshCw },
   { value: 'setup-import', label: 'Setup & Demo', icon: Copy },
   { value: 'branches', label: 'Branches', icon: GitBranch },
   { value: 'departments', label: 'Departments', icon: Users },
 ];
+
+
+const SETTINGS_DESCRIPTIONS: Record<string, string> = {
+  company: 'Organization identity, contact details and regional settings.',
+  workspace: 'Choose which optional workspace screens are shown.',
+  branding: 'Workspace name, logo, colors and document appearance.',
+  'public-site': 'Public website, sign-in messaging and support content.',
+  subscription: 'Plan, enabled modules and subscription limits.',
+  billing: 'Subscription invoices and payment requests.',
+  email: 'Sender details, SMTP connection and test email.',
+  documents: 'Document templates, numbering and print defaults.',
+  'taxes-charges': 'Organization taxes and additional charges.',
+  'workflow-lifecycle': 'Document status transitions and approval rules.',
+  security: 'Session duration and automatic sign-out.',
+  users: 'Organization members, roles and invitations.',
+  roles: 'Roles, permission grants and user assignments.',
+  'workflow-center': 'Workflow definitions, approval routes and assignments.',
+  'audit-logs': 'Review recorded system activity and access events.',
+  backups: 'Create, download and manage protected backups.',
+  'system-updates': 'Check compatible releases and approve installation updates.',
+  'user-management': 'Manage organization users, roles and access permissions.',
+  'setup-import': 'Import organization setup and prepare demonstration data.',
+  branches: 'Organization locations and branch details.',
+  departments: 'Departments, teams and other organization units.',
+};
+const SETTINGS_GROUPS = [
+  { label: 'Organization', sections: ['company', 'workspace', 'branding', 'branches', 'departments'] },
+  { label: 'Access and communication', sections: ['user-management', 'security', 'email'] },
+  { label: 'Documents and operations', sections: ['documents', 'workflow-lifecycle', 'taxes-charges', 'setup-import'] },
+  { label: 'Governance and maintenance', sections: ['workflow-center', 'audit-logs', 'backups', 'system-updates'] },
+  { label: 'Subscription and public site', sections: ['subscription', 'billing', 'public-site'] },
+];
+function SettingsSection({ active, value, children }: { active: string; value: string; children: React.ReactNode }) {
+  return active === value ? <section className="min-w-0 space-y-5" aria-label={ORGANIZATION_SETTINGS_SECTIONS.find(s => s.value === value)?.label}>{children}</section> : null;
+}
 
 const BASE = '/api/platform';
 const CURRENCIES = ['KES', 'USD', 'EUR', 'GBP', 'UGX', 'TZS'];
@@ -1867,7 +1917,7 @@ export default function OrganizationSettings() {
   const settings = settingsData?.data ?? settingsData ?? {};
   const branches: any[] = branchData?.data?.branches ?? branchData?.results ?? [];
   const templates: any[] = templateData?.results ?? templateData?.data?.results ?? templateData?.data ?? templateData ?? [];
-  const canManagePublicSite = role === 'superadmin' || role === 'tenant_admin';
+  const canManagePublicSite = !IS_STANDALONE && (role === 'superadmin' || role === 'tenant_admin');
   const publicSiteTitle = 'Organization Public Site';
   const publicLandingUrl = tenant.code ? `/landing/${tenant.code}` : '/landing';
   const publicLoginUrl = tenant.code ? `/login/${tenant.code}` : '/login';
@@ -1882,9 +1932,13 @@ export default function OrganizationSettings() {
   const [organizationDialogOpen, setOrganizationDialogOpen] = useState(false);
   const [organizationPickerOpen, setOrganizationPickerOpen] = useState(false);
   const sectionSearch = useSearch();
-  const normalizeSection = (section: string | null) => section === 'invoicing' || section === 'templates' ? 'documents' : section || 'company';
+  const normalizeSection = (section: string | null) => {
+    const value = section === 'invoicing' || section === 'templates' ? 'documents' : section || '';
+    if (IS_STANDALONE && ['public-site', 'subscription', 'billing'].includes(value)) return '';
+    return ORGANIZATION_SETTINGS_SECTIONS.some(item => item.value === value) ? value : '';
+  };
   const [settingsSection, setSettingsSection] = useState(() => normalizeSection(new URLSearchParams(sectionSearch).get('section')));
-  useEffect(() => { const section = normalizeSection(new URLSearchParams(sectionSearch).get('section')); if (section && ORGANIZATION_SETTINGS_SECTIONS.some(item => item.value === section)) setSettingsSection(section); }, [sectionSearch]);
+  useEffect(() => { setSettingsSection(normalizeSection(new URLSearchParams(sectionSearch).get('section'))); }, [sectionSearch]);
   const [testRecipient, setTestRecipient] = useState<string>((user as any)?.email ?? '');
   const [newOrganizationForm, setNewOrganizationForm] = useState({
     name: '',
@@ -1913,7 +1967,8 @@ export default function OrganizationSettings() {
     ?? memberships.find(membership => membership.tenant === organizationId);
   const selectedMembershipId = selectedMembership ? String(selectedMembership.id) : '';
   const selectedOrganizationName = selectedMembership?.organization_name ?? selectedMembership?.tenant_name ?? tenant.name ?? 'Choose an organization';
-  const settingsSections = ORGANIZATION_SETTINGS_SECTIONS.filter(section => section.value !== 'public-site' || canManagePublicSite);
+  const settingsSections = ORGANIZATION_SETTINGS_SECTIONS.filter(section => (section.value !== 'public-site' || canManagePublicSite) && (!IS_STANDALONE || !['subscription', 'billing'].includes(section.value)));
+  const currentSection = settingsSections.find(section => section.value === settingsSection);
 
   const switchOrganization = useMutation({
     mutationFn: (membershipId: string) => api(token!, '/auth/switch-organization/', 'POST', { membership_id: Number(membershipId) }),
@@ -2322,6 +2377,8 @@ export default function OrganizationSettings() {
     }
   };
 
+  if (!organizationId && IS_STANDALONE) return <ERPWorkspacePage title="Organization Settings" description="This standalone installation uses its provisioned organization."><p>Your account has no active organization. Ask the installation administrator to assign your account to the existing organization.</p></ERPWorkspacePage>;
+
   if (!organizationId) return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="border-b pb-4">
@@ -2382,15 +2439,32 @@ export default function OrganizationSettings() {
     </div>
   );
 
+  const toolPages: Record<string, React.ReactNode> = {
+    users: <UsersPage organizationId={Number(organizationId)} />,
+    roles: <RolesPage organizationId={Number(organizationId)} />,
+    'workflow-center': <WorkflowCenter />,
+    'audit-logs': <AuditLogsPage />,
+    backups: <BackupsPage />,
+    'system-updates': <SystemUpdates />,
+  };
+  if (toolPages[settingsSection]) {
+    const accessPage = settingsSection === 'users' || settingsSection === 'roles';
+    return <div className="min-w-0 space-y-4">
+      <Button asChild variant="ghost" className="gap-2"><Link href={accessPage ? '/platform/organization-settings?section=user-management' : '/platform/organization-settings'}><ArrowLeft className="h-4 w-4" />{accessPage ? 'User management' : 'Organization Settings'}</Link></Button>
+      {toolPages[settingsSection]}
+    </div>;
+  }
+
   return (
-    <div className="min-w-0 space-y-5">
-      <ERPPageHeader
-        title="Organization Settings"
-        description="Manage your organization's profile, billing, and workspace settings."
-        actions={<Button onClick={() => setOrganizationDialogOpen(true)} className="min-h-11 gap-1.5 sm:min-h-9"><Plus className="h-4 w-4" /> New Organization</Button>}
-      />
+    <ERPWorkspacePage
+      title={currentSection?.label || 'Organization Settings'}
+      description={currentSection ? `${selectedOrganizationName} · ${SETTINGS_DESCRIPTIONS[currentSection.value]}` : 'Choose an area to manage organization settings.'}
+      actions={!IS_STANDALONE && !currentSection ? <Button onClick={() => setOrganizationDialogOpen(true)}><Plus className="mr-2 h-4 w-4" /> New Organization</Button> : undefined}
+    >
+      {currentSection && <Button asChild variant="ghost" className="gap-2"><Link href="/platform/organization-settings"><ArrowLeft className="h-4 w-4" /> Organization Settings</Link></Button>}
 
       <div className="min-w-0 rounded-xl border border-border/80 bg-card p-4 shadow-sm sm:p-5 lg:p-6">
+        {!IS_STANDALONE && !currentSection && <>
         <div className="mb-5 flex min-w-0 flex-col gap-3 rounded-xl border bg-muted/10 p-3 sm:p-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="w-full min-w-0 space-y-1.5 lg:max-w-md">
             <Label id="organization-picker-label" className="text-xs">Organization to manage</Label>
@@ -2433,29 +2507,34 @@ export default function OrganizationSettings() {
             {selectedMembership && <Badge variant="secondary" className="shrink-0">Active organization</Badge>}
           </div>
         </div>
+        </>}
 
-      <Tabs value={settingsSection} onValueChange={setSettingsSection} className="min-w-0 w-full [&_input]:min-w-0 [&>div[role=tabpanel]]:mt-4">
-        <div className="space-y-1.5 sm:hidden">
-          <Label htmlFor="organization-settings-section" className="text-xs">Settings section</Label>
-          <Select value={settingsSection} onValueChange={setSettingsSection}>
-            <SelectTrigger id="organization-settings-section" className="h-11 min-w-0 text-base"><SelectValue /></SelectTrigger>
-            <SelectContent>{settingsSections.map(section => <SelectItem key={section.value} value={section.value}>{section.label}</SelectItem>)}</SelectContent>
-          </Select>
-        </div>
-        <TabsList aria-label="Organization settings sections" className="hidden h-auto w-full flex-wrap justify-start gap-1 rounded-none border-b border-border/80 bg-transparent p-0 pb-2 sm:flex">
-          {settingsSections.map(({ value, label, icon: Icon }) => <TabsTrigger key={value} value={value} className="min-h-9 gap-1.5"><Icon className="h-3.5 w-3.5 shrink-0" />{label}</TabsTrigger>)}
-        </TabsList>
+      {!currentSection && <div className="space-y-7" aria-label="Organization settings overview">
+        {SETTINGS_GROUPS.map(group => {
+          const sections = settingsSections.filter(section => group.sections.includes(section.value));
+          if (!sections.length) return null;
+          return <details key={group.label} className="group/settings space-y-3 rounded-lg border p-4" open>
+            <summary className="cursor-pointer text-base font-semibold">{group.label}</summary>
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {sections.map(({ value, label, icon: Icon }) => <Link key={value} href={`/platform/organization-settings?section=${value}`} className="group flex min-w-0 items-start gap-3 rounded-lg border bg-card p-4 transition-colors hover:border-primary/50 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <Icon className="mt-1 h-5 w-5 shrink-0 text-primary" />
+                <span className="min-w-0 flex-1"><span className="block font-medium">{label}</span><span className="mt-1 block text-sm text-muted-foreground">{SETTINGS_DESCRIPTIONS[value]}</span></span>
+                <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
+              </Link>)}
+            </div>
+          </details>;
+        })}
+      </div>}
+      <div className="min-w-0">
+        <SettingsSection active={settingsSection} value="workspace">
+          <Card><CardHeader><CardTitle>Workspace visibility</CardTitle></CardHeader><CardContent className="space-y-5">
+            <div className="flex items-start justify-between gap-4"><div><Label htmlFor="show-dashboard">Show Dashboard</Label><p className="mt-1 text-sm text-muted-foreground">Show the performance Dashboard in the menu. Home remains available to everyone.</p></div><Switch id="show-dashboard" checked={settingsForm?.show_dashboard !== false} disabled={!settingsForm} onCheckedChange={show_dashboard => setSettingsForm((current: any) => ({ ...current, show_dashboard }))} /></div>
+            <Button disabled={!settingsForm || saveSettings.isPending} onClick={() => saveSettings.mutate(['show_dashboard'])}>{saveSettings.isPending ? 'Saving...' : 'Save Workspace Settings'}</Button>
+          </CardContent></Card>
+        </SettingsSection>
 
         {/* ── Organization Profile Tab ──────────────────────────────────── */}
-        <TabsContent value="company" className="mt-6">
-          <Tabs defaultValue="profile" className="w-full">
-            <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
-              <TabsTrigger value="profile" className="gap-1.5"><Building2 className="h-3.5 w-3.5" /> Profile</TabsTrigger>
-              <TabsTrigger value="subscription" className="gap-1.5"><CreditCard className="h-3.5 w-3.5" /> Subscription</TabsTrigger>
-              <TabsTrigger value="billing" className="gap-1.5"><Smartphone className="h-3.5 w-3.5" /> Billing</TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="profile" className="mt-6">
+        <SettingsSection active={settingsSection} value="company">
               {tenantForm && (
                 <div className="space-y-5">
                   <div className="grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(280px,0.85fr)]">
@@ -2533,19 +2612,17 @@ export default function OrganizationSettings() {
                   </Button>
                 </div>
               )}
-            </TabsContent>
+        </SettingsSection>
 
-            <TabsContent value="subscription" className="mt-6">
+        <SettingsSection active={settingsSection} value="subscription">
               <OrganizationSubscriptionTab tenantId={organizationId} industryId={tenant?.industry?.id ?? null} contactPhone={tenant?.contact_phone ?? ''} />
-            </TabsContent>
+            </SettingsSection>
 
-            <TabsContent value="billing" className="mt-6">
+            <SettingsSection active={settingsSection} value="billing">
               <OrganizationBillingTab tenantId={organizationId} contactPhone={tenant?.contact_phone ?? ''} />
-            </TabsContent>
-          </Tabs>
-        </TabsContent>
+        </SettingsSection>
 
-        <TabsContent value="branding" className="mt-6">
+        <SettingsSection active={settingsSection} value="branding">
           {role === 'superadmin' && platformBrandingForm && (
             <Card className="mb-6">
               <CardHeader><CardTitle className="text-base">Global Print Settings</CardTitle></CardHeader>
@@ -2558,7 +2635,7 @@ export default function OrganizationSettings() {
               </CardContent>
             </Card>
           )}
-          {role === 'superadmin' && platformBrandingForm && (
+          {!IS_STANDALONE && role === 'superadmin' && platformBrandingForm && (
             <Card className="mb-6 border-amber-300 bg-amber-50/40">
               <CardHeader className="border-b border-amber-200 py-3 px-4">
                 <CardTitle className="text-xs font-bold uppercase tracking-widest">SaaS Platform Identity</CardTitle>
@@ -2725,10 +2802,10 @@ export default function OrganizationSettings() {
               )}
             </CardContent>
           </Card>
-        </TabsContent>
+        </SettingsSection>
 
         {canManagePublicSite && (
-          <TabsContent value="public-site" className="mt-6">
+          <SettingsSection active={settingsSection} value="public-site">
             <Card>
               <CardHeader className="bg-muted/20 border-b py-3 px-4">
                 <CardTitle className="text-xs font-bold uppercase tracking-widest">{publicSiteTitle}</CardTitle>
@@ -3054,11 +3131,11 @@ export default function OrganizationSettings() {
                 )}
               </CardContent>
             </Card>
-          </TabsContent>
+          </SettingsSection>
         )}
 
         {/* ── Email Tab ──────────────────────────────────────────────────── */}
-        <TabsContent value="email" className="mt-6">
+        <SettingsSection active={settingsSection} value="email">
           <Card>
             <CardHeader className="bg-muted/20 border-b py-3 px-4">
               <CardTitle className="text-xs font-bold uppercase tracking-widest">SMTP Configuration</CardTitle>
@@ -3152,22 +3229,22 @@ export default function OrganizationSettings() {
               )}
             </CardContent>
           </Card>
-        </TabsContent>
+        </SettingsSection>
 
         {/* ── Invoicing Tab ─────────────────────────────────────────────── */}
-        <TabsContent value="documents" className="mt-6">
+        <SettingsSection active={settingsSection} value="documents">
           <OrganizationDocumentSettings key={organizationId} settings={settings} templates={templates} loading={settingsLoading || !settingsForm}
             saving={saveDocumentDefaults.isPending} selecting={selectDocumentTemplate.isPending}
             onSave={values => saveDocumentDefaults.mutateAsync(values)}
             onSelect={template => selectDocumentTemplate.mutate(template)} onPreview={previewTemplate}
             onCreateTemplate={() => setTemplateDialogOpen(true)} />
-        </TabsContent>
+        </SettingsSection>
 
-        <TabsContent value="taxes-charges" className="mt-6">
+        <SettingsSection active={settingsSection} value="taxes-charges">
           <OrganisationChargesPanel />
-        </TabsContent>
+        </SettingsSection>
 
-        <TabsContent value="workflow-lifecycle" className="mt-6">
+        <SettingsSection active={settingsSection} value="workflow-lifecycle">
           {settingsForm && (
             <WorkflowLifecyclePanel
               value={settingsForm.document_status_policy}
@@ -3176,9 +3253,9 @@ export default function OrganizationSettings() {
               saving={saveSettings.isPending}
             />
           )}
-        </TabsContent>
+        </SettingsSection>
 
-        <TabsContent value="security" className="mt-6">
+        <SettingsSection active={settingsSection} value="security">
           <Card>
             <CardHeader className="bg-muted/20 border-b py-3 px-4">
               <CardTitle className="text-xs font-bold uppercase tracking-widest">Session Security</CardTitle>
@@ -3204,23 +3281,18 @@ export default function OrganizationSettings() {
               )}
             </CardContent>
           </Card>
-        </TabsContent>
+        </SettingsSection>
 
-        <TabsContent value="users" className="mt-6">
-          <Card>
-            <CardHeader className="bg-muted/20 border-b py-3 px-4">
-              <CardTitle className="text-xs font-bold uppercase tracking-widest">Organization Users</CardTitle>
-            </CardHeader>
-            <CardContent className="p-6">
-              <TeamTab tenantId={Number(organizationId)} branches={branches} />
-            </CardContent>
-          </Card>
-        </TabsContent>
+        <SettingsSection active={settingsSection} value="user-management">
+          <div className="grid gap-4 md:grid-cols-2">
+            {[{ section: 'users', label: 'Users', description: SETTINGS_DESCRIPTIONS.users, icon: Users }, { section: 'roles', label: 'Roles and permissions', description: SETTINGS_DESCRIPTIONS.roles, icon: UserCheck }].map(({ section, label, description, icon: Icon }) => <Link key={section} href={`/platform/organization-settings?section=${section}`} className="flex gap-3 rounded-lg border p-5 hover:bg-muted/30"><Icon className="h-5 w-5 text-primary" /><span><span className="block font-semibold">{label}</span><span className="mt-1 block text-sm text-muted-foreground">{description}</span></span></Link>)}
+          </div>
+        </SettingsSection>
 
         {/* ── Branches Tab ──────────────────────────────────────────────── */}
-        <TabsContent value="setup-import" className="mt-6"><OrganizationSetupImport tenantId={Number(organizationId)} /></TabsContent>
-        <TabsContent value="departments" className="mt-6"><OrganizationUnits embedded /></TabsContent>
-        <TabsContent value="branches" className="mt-6 space-y-4">
+        <SettingsSection active={settingsSection} value="setup-import"><OrganizationSetupImport tenantId={Number(organizationId)} /></SettingsSection>
+        <SettingsSection active={settingsSection} value="departments"><OrganizationUnits embedded /></SettingsSection>
+        <SettingsSection active={settingsSection} value="branches">
           <div className="flex justify-between items-center">
             <p className="text-sm text-muted-foreground">{branches.length} branch{branches.length !== 1 ? 'es' : ''}</p>
             <Button size="sm" onClick={() => setBranchDialog({ open: true })} className="gap-1.5">
@@ -3251,9 +3323,9 @@ export default function OrganizationSettings() {
               ))}
             </div>
           )}
-        </TabsContent>
+        </SettingsSection>
 
-      </Tabs>
+      </div>
       </div>
 
       {branchDialog.open && organizationId && (
@@ -3278,6 +3350,6 @@ export default function OrganizationSettings() {
       {organizationDialogOpen && (
         <OrganizationDialog open={organizationDialogOpen} onClose={() => setOrganizationDialogOpen(false)} />
       )}
-    </div>
+    </ERPWorkspacePage>
   );
 }

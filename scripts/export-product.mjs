@@ -333,6 +333,7 @@ export function exportProduct(
     "seed_records_roles",
     "seed_workflows",
     "refresh_product_license",
+    "product_installation_agent",
   ];
   for (const app of appNames) {
     const commands = `backend/${app}/management/commands`;
@@ -453,6 +454,9 @@ export function exportProduct(
       );
     }
     let source = read(name);
+    if (name === "artifacts/erp-ui/src/lib/product-config.ts") {
+      source = `/** Generated installation capabilities; independent of tenant marketing settings. */\nexport const PRODUCT: { profile: string; standalone: boolean; modules: readonly string[] } = ${json({ profile: profile.id, standalone: true, modules: profile.modules })};\nexport const IS_STANDALONE = PRODUCT.standalone;\n`;
+    }
     if (name.endsWith("/App.tsx")) source = productApp(source, profile);
     if (/\.[cm]?[jt]sx?$/.test(name)) {
       const file = parse(name, source);
@@ -577,6 +581,9 @@ export function exportProduct(
   copy("docs/DEPLOYMENT_SERVERS_AND_LICENSING.md");
   copy("deployment/products/prepare-update.py");
   copy("deployment/products/backup-before-update.py");
+  copy("deployment/products/installation-agent.py");
+  copy("deployment/products/installation-agent.example.json");
+  copy("deployment/products/sl-product-updates.service.example");
   copy("docs/PRODUCT_INTEROPERABILITY.md");
   copy("docs/MODULE_PRODUCT_PACKAGING.md");
   copy("docs/SAAS_PRODUCT_USER_MANUAL.docx");

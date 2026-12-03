@@ -4,6 +4,7 @@ import csv
 from datetime import timedelta
 from io import BytesIO
 import logging
+import re
 import secrets
 import string
 from pathlib import Path
@@ -1030,6 +1031,12 @@ class PublicSiteConfigurationAPIView(APIView):
         }
         plans = SubscriptionPlan.objects.filter(is_active=True).prefetch_related("modules").order_by("price", "name")
         public_modules = _public_site_modules_queryset()
+        from SL_ERP.product import is_standalone_product
+        standalone = is_standalone_product()
+        if standalone:
+            login_page_config.update(show_landing_page_link=False, show_public_registration=False, show_pricing_card=False,
+                                     description="", subtitle="")
+            landing_page_config["enabled"] = False
 
         return success_response(
             "Public site configuration loaded.",
@@ -1047,9 +1054,9 @@ class PublicSiteConfigurationAPIView(APIView):
                 "login_page": login_page_config,
                 "landing_page": landing_page_config,
                 "support_page": support_page_config,
-                "footer_menu": _normalize_footer_menu(serialized_settings.get("footer_menu")),
-                "plans": SubscriptionPlanSerializer(plans, many=True).data,
-                "modules": ModuleDefinitionSerializer(public_modules, many=True).data,
+                "footer_menu": [] if standalone else _normalize_footer_menu(serialized_settings.get("footer_menu")),
+                "plans": [] if standalone else SubscriptionPlanSerializer(plans, many=True).data,
+                "modules": [] if standalone else ModuleDefinitionSerializer(public_modules, many=True).data,
                 "site_scope": site_scope,
             },
         )
@@ -1133,6 +1140,9 @@ class PublicRegistrationAPIView(APIView):
     permission_classes = (AllowAny,)
 
     def post(self, request):
+        from SL_ERP.product import is_standalone_product
+        if is_standalone_product():
+            return error_response("Contact your organization administrator for an account.", status_code=status.HTTP_403_FORBIDDEN)
         tenant_code = str(request.data.get("tenant_code") or "").strip()
         if tenant_code:
             tenant = Tenant.objects.filter(code=tenant_code, is_active=True).first()
@@ -1801,21 +1811,23 @@ class PlatformRoleListAPIView(ModuleAPIViewMixin, generics.ListCreateAPIView):
         return context
 
     def create(self, request, *args, **kwargs):
-        if _is_superadmin(request.user):
+        selected = self._selected_tenant()
+        if _is_superadmin(request.user) and selected is None:
             return super().create(request, *args, **kwargs)
         profile = _tenant_admin_profile(request.user)
-        if not profile:
+        tenant = selected or getattr(profile, 'tenant', None)
+        if tenant is None:
             return error_response(
                 "You must be an organization administrator to create roles.",
                 status_code=status.HTTP_403_FORBIDDEN,
             )
 
         payload = request.data.copy()
-        _, internal_name = _validate_tenant_role_name(payload.get("name"), tenant_id=profile.tenant_id)
+        _, internal_name = _validate_tenant_role_name(payload.get("name"), tenant_id=tenant.pk)
         serializer = self.get_serializer(data=payload)
         serializer.is_valid(raise_exception=True)
         permissions = serializer.validated_data.get("permissions", [])
-        _validate_tenant_role_permissions(permissions, tenant=profile.tenant)
+        _validate_tenant_role_permissions(permissions, tenant=tenant)
         role = serializer.save(name=internal_name)
         headers = self.get_success_headers(serializer.data)
         output = self.get_serializer(role)
@@ -1851,15 +1863,20 @@ class PlatformRoleDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
         return super().retrieve(request, *args, **kwargs)
 
     def update(self, request, *args, **kwargs):
+        instance = self.get_object()
         if _is_superadmin(request.user):
-            return super().update(request, *args, **kwargs)
-        profile = _tenant_admin_profile(request.user)
+            match = re.match(r'^tenant:(\d+):', instance.name)
+            if not match:
+                return super().update(request, *args, **kwargs)
+            tenant = get_object_or_404(Tenant, pk=int(match.group(1)))
+            profile = SimpleNamespace(tenant=tenant, tenant_id=tenant.pk)
+        else:
+            profile = _tenant_admin_profile(request.user)
         if not profile:
             return error_response(
                 "You must be an organization administrator to update roles.",
                 status_code=status.HTTP_403_FORBIDDEN,
             )
-        instance = self.get_object()
         if not _role_belongs_to_tenant(instance, profile.tenant_id):
             return error_response(
                 "Only platform administrators may modify shared or protected roles.",
@@ -1880,7 +1897,12 @@ class PlatformRoleDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
         permissions = serializer.validated_data.get("permissions")
         if permissions is not None:
             _validate_tenant_role_permissions(permissions, tenant=profile.tenant)
-        serializer.save(**save_kwargs)
+        old_name = instance.name
+        with transaction.atomic():
+            serializer.save(**save_kwargs)
+            if instance.name != old_name:
+                OrganizationMembership.objects.filter(tenant_id=profile.tenant_id, role_group_name=old_name).update(role_group_name=instance.name)
+                OrganizationMembership.objects.filter(tenant_id=profile.tenant_id, active_role_group_name=old_name).update(active_role_group_name=instance.name)
         from rest_framework.response import Response
 
         return Response(self.get_serializer(instance).data)
@@ -3755,6 +3777,9 @@ class TenantListCreateAPIView(ModuleAPIViewMixin, generics.ListCreateAPIView):
         return qs.filter(pk__in=membership_tenant_ids).distinct()
 
     def create(self, request, *args, **kwargs):
+        from SL_ERP.product import is_standalone_product
+        if is_standalone_product():
+            return error_response('Standalone installations support one provisioned organization. Creating another organization is disabled.', status_code=status.HTTP_403_FORBIDDEN)
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
@@ -4466,7 +4491,7 @@ class TenantSettingsAPIView(APIView):
         safe_fields = {
             "id", "tenant", "logo_url", "primary_color", "workspace_name",
             "secondary_color", "accent_color", "sidebar_color",
-            "support_email", "footer_text", "invoice_prefix",
+            "support_email", "footer_text", "invoice_prefix", "show_dashboard",
         }
         serialized = TenantSettingsSerializer(settings_obj, context={"request": request}).data
         return success_response(

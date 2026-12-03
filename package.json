@@ -13,6 +13,7 @@
     "typecheck:libs": "tsc --build",
     "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck",
     "test:workspace-ui": "node scripts/test-workspace-ui.mjs",
+    "test:product-workspace": "node scripts/test-product-workspace.mjs",
     "test:invoice-tax": "node scripts/test-invoice-tax.mjs"
   },
   "private": true,

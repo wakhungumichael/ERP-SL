@@ -1,0 +1,15 @@
+[Unit]
+Description=SL product administrator-approved update installer
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=edms
+UMask=0077
+ExecStart=/usr/bin/python3 /srv/sl-product/current/deployment/products/installation-agent.py --config /srv/sl-product/private/installation-agent.json
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

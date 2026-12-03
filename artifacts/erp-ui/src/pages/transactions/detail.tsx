@@ -351,6 +351,7 @@ export default function TransactionDetail({ id }: { id: string }) {
   const canEdit          = tx.status !== 'Completed';
   const canReceivePayment = tx.payment_required !== false && tx.payment_status !== 'Paid' && tx.status !== 'Rejected';
   const canPrintReceipt  = tx.status === 'In Progress' || tx.status === 'Completed';
+  const paymentPendingAfterApproval = tx.status === 'Completed' && tx.payment_required !== false && tx.payment_status === 'Pending' && String(tx.payment_mode).toLowerCase() !== 'debt';
   // auto_invoice_id from API, or an invoice returned after receive-payment
   const linkedInvoiceId  = invoiceId ?? tx.auto_invoice_id ?? null;
 
@@ -366,7 +367,7 @@ export default function TransactionDetail({ id }: { id: string }) {
       toast({
         title: action === 'approve' ? 'Transaction approved' : action === 'recall' ? 'Transaction recalled' : 'Transaction rejected',
         description: action === 'approve'
-          ? 'The record has been approved and moved to Completed.'
+          ? body.message || 'The record has been approved and moved to Completed.'
           : action === 'recall'
             ? 'Transaction moved to Recalled for editing. First weight un-paired.'
             : 'Transaction moved to Rejected.',
@@ -534,6 +535,10 @@ export default function TransactionDetail({ id }: { id: string }) {
       </div>
 
       {/* Manual capture warning */}
+      {paymentPendingAfterApproval && <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+        <p className="font-semibold">Approved — payment pending</p>
+        <p className="mt-1">Record the {tx.payment_mode || 'selected method'} payment using Receive Payment. {tx.weight_type === 'First Weight' && !tx.paired ? 'Another first weight for this vehicle remains blocked until payment is recorded.' : ''}</p>
+      </div>}
       {tx.manual_weight_capture && (
         <div className="flex items-start gap-3 p-4 rounded-lg bg-amber-50 border border-amber-200 dark:bg-amber-900/20 dark:border-amber-800">
           <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
