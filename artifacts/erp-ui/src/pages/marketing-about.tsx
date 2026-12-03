@@ -1,3 +1,4 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { Link } from 'wouter';
 import { ArrowRight, CheckCircle2, Compass, Network, ShieldCheck } from 'lucide-react';
@@ -15,10 +16,10 @@ export default function MarketingAboutPage({ tenantCode }: { tenantCode?: string
       <section className="mx-auto max-w-7xl px-6 pb-14 pt-12 sm:px-8 lg:px-10">
         <div className="mx-auto max-w-4xl text-center">
           <p className="text-sm font-semibold uppercase tracking-[0.24em] text-[#6b7280]">About SL ERP</p>
-          <h1 className="mt-4 text-[2.8rem] font-semibold leading-[1] tracking-[-0.05em] text-[#111827] sm:text-[4rem]">
+          <ERPPageTitle className="mt-4 text-[2.8rem] font-semibold leading-[1] tracking-[-0.05em] text-[#111827] sm:text-[4rem]">
             SL ERP helps businesses run
             <span className="block italic" style={{ color: brand }}>with more clarity, control, and confidence.</span>
-          </h1>
+          </ERPPageTitle>
           <p className="mx-auto mt-5 max-w-3xl text-base leading-8 text-[#4b5563]">
             We build practical business software for teams that want finance, operations, inventory, people,
             billing, and customer workflows working together in one reliable system.

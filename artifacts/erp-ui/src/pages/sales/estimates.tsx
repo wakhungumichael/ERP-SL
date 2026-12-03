@@ -1,3 +1,5 @@
+import {ERPExistingPagination} from '@/components/erp/listing/listing-scope';
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { downloadDocumentPdf } from '@/lib/document-download';
 import { useMemo, useState } from 'react';
@@ -511,7 +513,7 @@ export default function EstimatesPage() {
     <div className="space-y-6 p-6">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">Quotes</h1>
+          <ERPPageTitle className="text-2xl font-semibold">Quotes</ERPPageTitle>
           <p className="text-sm text-muted-foreground mt-1">
             Create quotes, review line items, and move accepted work into orders or invoices.
           </p>
@@ -628,7 +630,7 @@ export default function EstimatesPage() {
         </div>
       )}
 
-      <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+      <ERPExistingPagination><div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="text-sm text-muted-foreground">
           Showing {filteredEstimates.length ? (currentPage - 1) * pageSize + 1 : 0}
           {' '}to {Math.min(currentPage * pageSize, filteredEstimates.length)} of {filteredEstimates.length} quotes
@@ -641,7 +643,7 @@ export default function EstimatesPage() {
             Next
           </Button>
         </div>
-      </div>
+      </div></ERPExistingPagination>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-5xl max-h-[92vh] overflow-y-auto">

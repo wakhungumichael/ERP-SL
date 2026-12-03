@@ -1,3 +1,4 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Search, Send } from 'lucide-react';
@@ -336,9 +337,9 @@ export default function MarketingSupportPage({ tenantCode }: { tenantCode?: stri
         >
           <div className="grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-start">
             <div>
-              <h1 className="max-w-4xl text-[3rem] font-semibold leading-[0.96] tracking-[-0.05em] text-[#111827] sm:text-[4.5rem]">
+              <ERPPageTitle className="max-w-4xl text-[3rem] font-semibold leading-[0.96] tracking-[-0.05em] text-[#111827] sm:text-[4.5rem]">
                 {supportPage.headline ?? 'How can we help today?'}
-              </h1>
+              </ERPPageTitle>
               <p className="mt-5 max-w-2xl text-base leading-8 text-[#4b5563]">
                 {supportPage.subheadline ?? `Contact ${organizationName} for support, billing, account, or service questions.`}
               </p>

@@ -1,3 +1,4 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { MarketingSiteShell } from '@/components/marketing/site-shell';
 import { useMarketingSite } from '@/components/marketing/site-data';
@@ -153,10 +154,10 @@ export default function PrivacyPolicyPage({ tenantCode }: { tenantCode?: string 
       <section className="mx-auto max-w-7xl px-6 pb-10 pt-12 sm:px-8 lg:px-10">
         <div className="mx-auto max-w-4xl text-center">
           <p className="text-sm font-semibold uppercase tracking-[0.24em] text-[#6b7280]">Privacy Policy</p>
-          <h1 className="mt-4 text-[3rem] font-semibold leading-[0.98] tracking-[-0.05em] text-[#111827] sm:text-[4.2rem]">
+          <ERPPageTitle className="mt-4 text-[3rem] font-semibold leading-[0.98] tracking-[-0.05em] text-[#111827] sm:text-[4.2rem]">
             Your data deserves
             <span className="block italic" style={{ color: brand }}>clear handling and clear language.</span>
-          </h1>
+          </ERPPageTitle>
           <p className="mx-auto mt-5 max-w-3xl text-base leading-8 text-[#4b5563]">
             This policy explains how Siakora Labs Limited collects, uses, stores, protects, and discloses personal
             information when you visit our website, request services, or otherwise interact with us.

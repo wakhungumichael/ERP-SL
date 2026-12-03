@@ -1,14 +1,16 @@
+import {useMemo} from 'react';
+import {useLocation} from 'wouter';
+import {WorkspaceProvider} from '@/context/workspace-context';
+import {WorkspaceOutlet} from '@/components/erp/workspace/workspace-outlet';
+import {isPublicRoute} from '@/lib/auth-navigation';
+import WorkspaceHome from '@/pages/home';
 import PlanningWorkspace from "@/pages/budgeting/planning";
 import SharedDocument from "@/pages/public/shared-document";
 import MyPayslips from "@/pages/hr/my-payslips";
 import ProjectSettingsPage from "@/pages/projects/settings";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useAppBranding } from '@/hooks/use-app-branding';
-import {
-  QueryCache,
-  QueryClient,
-  QueryClientProvider,
-} from "@tanstack/react-query";
+import { QueryCache, QueryClient, QueryClientProvider, } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { toast } from "@/hooks/use-toast";
 import { getUserFacingError } from "@/lib/api-errors";
@@ -17,7 +19,6 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Route, Switch, Redirect, Router as WouterRouter } from "wouter";
 import { Shell } from "@/components/shell";
 import { AuthProvider } from "@/context/auth-context";
-
 import { useAuth } from "@/context/use-auth";
 import type { AppRole } from "@/lib/roles";
 import { CAN_VIEW_REPORTS_WORKSPACE } from "@/lib/roles";
@@ -97,7 +98,6 @@ import ManufacturingOverview from "@/pages/industry/manufacturing-overview";
 import RetailOverview from "@/pages/industry/retail-overview";
 import ServicesOverview from "@/pages/industry/services-overview";
 import NotFound from "@/pages/not-found";
-
 // ── Sales ─────────────────────────────────────────────────────────────────────
 import SalesEstimates from "@/pages/sales/estimates";
 import SalesInvoices from "@/pages/sales/invoices";
@@ -106,107 +106,78 @@ import SalesStatements from "@/pages/sales/statements";
 import SalesCustomers from "@/pages/sales/customers";
 import SalesProducts from "@/pages/sales/products";
 import SalesOrders from "@/pages/sales/orders";
-
 // ── Procurement legacy pages ──────────────────────────────────────────────────
 import PurchaseBills from "@/pages/purchases/bills";
 import PaymentQueuePage from "@/pages/purchases/payment-queue";
 import PurchaseVendors from "@/pages/purchases/vendors";
 import PurchaseProducts from "@/pages/purchases/products";
-
 // ── Finance legacy pages ──────────────────────────────────────────────────────
 import ChartOfAccounts from "@/pages/accounting/chart-of-accounts";
 import AccountingTransactions from "@/pages/accounting/transactions";
 import AccountingTransactionDetail from "@/pages/accounting/transaction-detail";
 import AccountingPostingRules from "@/pages/accounting/posting-rules";
 import AccountingReports from "@/pages/accounting/reports";
-
 const queryClient = new QueryClient({
-  queryCache: new QueryCache({
-    onError: (error, query) => {
-      // Loading errors rarely have a page-level handler. Give users a clear
-      // notification without duplicating mutation toasts managed by forms.
-      if (query.state.data !== undefined) return;
-      const message = getUserFacingError(
-        error,
-        "Refresh the page and try again.",
-      );
-      toast({
-        title: message.title,
-        description: message.description,
-        variant: "destructive",
-      });
+    queryCache: new QueryCache({
+        onError: (error, query) => {
+            // Loading errors rarely have a page-level handler. Give users a clear
+            // notification without duplicating mutation toasts managed by forms.
+            if (query.state.data !== undefined)
+                return;
+            const message = getUserFacingError(error, "Refresh the page and try again.");
+            toast({
+                title: message.title,
+                description: message.description,
+                variant: "destructive",
+            });
+        },
+    }),
+    defaultOptions: {
+        queries: { retry: 1, staleTime: 30000 },
     },
-  }),
-  defaultOptions: {
-    queries: { retry: 1, staleTime: 30_000 },
-  },
 });
-
 /** Route-level guard: renders children only if the user holds one of `allowedRoles`. */
-function RoleGuard({
-  allowedRoles,
-  children,
-}: {
-  allowedRoles: AppRole[];
-  children: React.ReactNode;
+function RoleGuard({ allowedRoles, children, }: {
+    allowedRoles: AppRole[];
+    children: React.ReactNode;
 }) {
-  const { role, isLoading } = useAuth();
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-full min-h-[240px] text-sm text-muted-foreground">
+    const { role, isLoading } = useAuth();
+    if (isLoading) {
+        return (<div className="flex items-center justify-center h-full min-h-[240px] text-sm text-muted-foreground">
         Loading access…
-      </div>
-    );
-  }
-  if (!allowedRoles.includes(role)) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full p-12 text-center gap-3">
+      </div>);
+    }
+    if (!allowedRoles.includes(role)) {
+        return (<div className="flex flex-col items-center justify-center h-full p-12 text-center gap-3">
         <p className="text-lg font-semibold">Access Denied</p>
         <p className="text-sm text-muted-foreground">
           You do not have permission to view this page.
         </p>
-      </div>
-    );
-  }
-  return <>{children}</>;
+      </div>);
+    }
+    return <>{children}</>;
 }
-
 function Router() {
-  useAppBranding();
-  const { token, user, role, isLoading } = useAuth();
-
-  const homeContent = (() => {
-    if (token && isLoading) {
-      return (
-        <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
+    useAppBranding();
+    const { token, user, role, isLoading } = useAuth();
+    const homeContent = (() => {
+        if (token && isLoading) {
+            return (<div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
           Loading workspace…
-        </div>
-      );
-    }
-
-    if (token && user) {
-      return role === "superadmin" ? (
-        <Shell>
+        </div>);
+        }
+        if (token && user) {
+            return role === "superadmin" ? (<>
           <BillingCenter />
-        </Shell>
-      ) : (
-        <Shell>
+        </>) : (<>
           {getWorkspaceHomePath(role, user as Record<string, unknown>) ===
-          "/weighbridge/weighment-entry" ? (
-            <WeighmentEntryPage />
-          ) : (
-            <Dashboard />
-          )}
-        </Shell>
-      );
-    }
-
-    return <LandingPage />;
-  })();
-
-  return (
-    <Switch>
-      <Route path="/documents/scan/:token">{params => <SharedDocument token={params.token} />}</Route>
+                    "/weighbridge/weighment-entry" ? (<WeighmentEntryPage />) : (<Dashboard />)}
+        </>);
+        }
+        return <LandingPage />;
+    })();
+    const routeContent = useMemo(() => (<Switch><Route path="/home"><WorkspaceHome /></Route>
+      <Route path="/documents/scan/:token">{params => <SharedDocument token={params.token}/>}</Route>
       <Route path="/landing/apps">
         <MarketingAppsPage />
       </Route>
@@ -226,22 +197,22 @@ function Router() {
         <LandingPage />
       </Route>
       <Route path="/landing/:tenantCode/apps">
-        {(params) => <MarketingAppsPage tenantCode={params.tenantCode} />}
+        {(params) => <MarketingAppsPage tenantCode={params.tenantCode}/>}
       </Route>
       <Route path="/landing/:tenantCode/pricing">
-        {(params) => <MarketingPricingPage tenantCode={params.tenantCode} />}
+        {(params) => <MarketingPricingPage tenantCode={params.tenantCode}/>}
       </Route>
       <Route path="/landing/:tenantCode/about">
-        {(params) => <MarketingAboutPage tenantCode={params.tenantCode} />}
+        {(params) => <MarketingAboutPage tenantCode={params.tenantCode}/>}
       </Route>
       <Route path="/landing/:tenantCode/support">
-        {(params) => <MarketingSupportPage tenantCode={params.tenantCode} />}
+        {(params) => <MarketingSupportPage tenantCode={params.tenantCode}/>}
       </Route>
       <Route path="/landing/:tenantCode/privacy">
-        {(params) => <PrivacyPolicyPage tenantCode={params.tenantCode} />}
+        {(params) => <PrivacyPolicyPage tenantCode={params.tenantCode}/>}
       </Route>
       <Route path="/landing/:tenantCode">
-        {(params) => <LandingPage tenantCode={params.tenantCode} />}
+        {(params) => <LandingPage tenantCode={params.tenantCode}/>}
       </Route>
       <Route path="/login/:tenantCode">
         <Login />
@@ -254,639 +225,623 @@ function Router() {
       </Route>
       <Route path="/">{homeContent}</Route>
       <Route path="/dashboard">
-        <Shell>
-          <RoleGuard
-            allowedRoles={["superadmin", "tenant_admin", "finance", "operator"]}
-          >
+        <>
+          <RoleGuard allowedRoles={["superadmin", "tenant_admin", "finance", "operator"]}>
             {role === "superadmin" ? <BillingCenter /> : <Dashboard />}
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
       <Route path="/workflows/approvals">
-        <Shell>
+        <>
           <WorkflowApprovals />
-        </Shell>
+        </>
       </Route>
       <Route path="/projects/overview">
-        <Shell>
-          <ProjectsWorkspace mode="overview" />
-        </Shell>
+        <>
+          <ProjectsWorkspace mode="overview"/>
+        </>
       </Route>
       <Route path="/projects/tasks">
-        <Shell>
-          <ProjectsWorkspace mode="tasks" />
-        </Shell>
+        <>
+          <ProjectsWorkspace mode="tasks"/>
+        </>
       </Route>
       <Route path="/projects/tasks/:id">
-        {(params) => (
-          <Shell>
-            <TaskDetail id={params.id} />
-          </Shell>
-        )}
+        {(params) => (<>
+            <TaskDetail id={params.id}/>
+          </>)}
       </Route>
       <Route path="/projects/board">
-        <Shell>
+        <>
           <ProjectKanban />
-        </Shell>
+        </>
       </Route>
       <Route path="/projects/calendar">
-        <Shell>
+        <>
           <ProjectCalendar />
-        </Shell>
+        </>
       </Route>
       <Route path="/projects/reports">
-        <Shell>
+        <>
           <ProjectsReports />
-        </Shell>
+        </>
       </Route>
       <Route path="/projects/follow-ups">
-        <Shell>
+        <>
           <ProjectFollowUps />
-        </Shell>
+        </>
       </Route>
       <Route path="/projects/my-tasks">
-        <Shell>
-          <ProjectsWorkspace mode="mine" />
-        </Shell>
+        <>
+          <ProjectsWorkspace mode="mine"/>
+        </>
       </Route>
       <Route path="/projects/team-tasks">
-        <Shell>
-          <ProjectsWorkspace mode="team" />
-        </Shell>
+        <>
+          <ProjectsWorkspace mode="team"/>
+        </>
       </Route>
       <Route path="/projects">
-        <Shell>
-          <ProjectsWorkspace mode="projects" />
-        </Shell>
+        <>
+          <ProjectsWorkspace mode="projects"/>
+        </>
       </Route>
-      <Route path="/projects/settings"><Shell><ProjectSettingsPage /></Shell></Route>
+      <Route path="/projects/settings"><><ProjectSettingsPage /></></Route>
       <Route path="/projects/:id">
-        {(params) => (
-          <Shell>
-            <ProjectDetail id={params.id} />
-          </Shell>
-        )}
+        {(params) => (<>
+            <ProjectDetail id={params.id}/>
+          </>)}
       </Route>
       <Route path="/workspace/operations/dashboard">
-        <Shell>
-          <RoleGuard
-            allowedRoles={["superadmin", "tenant_admin", "finance", "operator"]}
-          >
+        <>
+          <RoleGuard allowedRoles={["superadmin", "tenant_admin", "finance", "operator"]}>
             {role === "superadmin" ? <BillingCenter /> : <Dashboard />}
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
 
       {/* Weighbridge */}
       <Route path="/weighbridge/overview">
-        <Shell>
+        <>
           <WeighbridgeOverview />
-        </Shell>
+        </>
       </Route>
       <Route path="/weighbridge/transactions">
-        <Shell>
+        <>
           <TransactionsList />
-        </Shell>
+        </>
       </Route>
       <Route path="/weighbridge/transactions/:id">
-        {(params) => (
-          <Shell>
-            <TransactionDetail id={params.id} />
-          </Shell>
-        )}
+        {(params) => (<>
+            <TransactionDetail id={params.id}/>
+          </>)}
       </Route>
       <Route path="/weighbridge/first-weight">
-        <Shell>
-          <WeighmentEntryPage preferredFlow="first" />
-        </Shell>
+        <>
+          <WeighmentEntryPage preferredFlow="first"/>
+        </>
       </Route>
       <Route path="/weighbridge/second-weight">
-        <Shell>
-          <WeighmentEntryPage preferredFlow="second" />
-        </Shell>
+        <>
+          <WeighmentEntryPage preferredFlow="second"/>
+        </>
       </Route>
       <Route path="/weighbridge/weighment-entry">
-        <Shell>
+        <>
           <WeighmentEntryPage />
-        </Shell>
+        </>
       </Route>
       <Route path="/weighbridge/weight-capture">
-        <Shell>
+        <>
           <WeighmentEntryPage />
-        </Shell>
+        </>
       </Route>
       <Route path="/weighbridge/customers">
-        <Shell>
+        <>
           <CustomersList />
-        </Shell>
+        </>
       </Route>
       <Route path="/weighbridge/vehicles">
-        <Shell>
+        <>
           <VehiclesList />
-        </Shell>
+        </>
       </Route>
       <Route path="/weighbridge/live">
-        <Shell>
+        <>
           <LiveWeight />
-        </Shell>
+        </>
       </Route>
       <Route path="/weighbridge/settings">
-        <Shell>
+        <>
           <WeighbridgeSettings />
-        </Shell>
+        </>
       </Route>
       <Route path="/weighbridge/overweight-log">
-        <Shell>
+        <>
           <OverweightLog />
-        </Shell>
+        </>
       </Route>
       <Route path="/weighbridge/discrepancies">
-        <Shell>
+        <>
           <Discrepancies />
-        </Shell>
+        </>
       </Route>
 
       {/* Sales */}
       <Route path="/sales/estimates">
-        <Shell>
+        <>
           <SalesEstimates />
-        </Shell>
+        </>
       </Route>
       <Route path="/sales/invoices">
-        <Shell>
+        <>
           <SalesInvoices />
-        </Shell>
+        </>
       </Route>
       <Route path="/sales/orders">
-        <Shell>
+        <>
           <SalesOrders />
-        </Shell>
+        </>
       </Route>
       <Route path="/sales/recurring">
-        <Shell>
+        <>
           <SalesRecurring />
-        </Shell>
+        </>
       </Route>
       <Route path="/sales/statements">
-        <Shell>
+        <>
           <SalesStatements />
-        </Shell>
+        </>
       </Route>
       <Route path="/sales/customers">
-        <Shell>
+        <>
           <SalesCustomers />
-        </Shell>
+        </>
       </Route>
       <Route path="/sales/products">
-        <Shell>
+        <>
           <SalesProducts />
-        </Shell>
+        </>
       </Route>
 
       {/* Purchases legacy paths */}
       <Route path="/procurement/bills">
-        <Shell>
+        <>
           <PurchaseBills />
-        </Shell>
+        </>
       </Route>
       <Route path="/procurement/payment-queue">
-        <Shell>
+        <>
           <PaymentQueuePage />
-        </Shell>
+        </>
       </Route>
       <Route path="/purchases/bills">
-        <Shell>
+        <>
           <PurchaseBills />
-        </Shell>
+        </>
       </Route>
       <Route path="/purchases/payment-queue">
-        <Shell>
+        <>
           <PaymentQueuePage />
-        </Shell>
+        </>
       </Route>
       <Route path="/purchases/vendors">
-        <Shell>
+        <>
           <PurchaseVendors />
-        </Shell>
+        </>
       </Route>
       <Route path="/purchases/products">
-        <Shell>
+        <>
           <PurchaseProducts />
-        </Shell>
+        </>
       </Route>
 
       {/* Accounting legacy paths */}
       <Route path="/accounting/dashboard">
-        <Shell>
+        <>
           <AccountingDashboard />
-        </Shell>
+        </>
       </Route>
       <Route path="/accounting/reports">
-        <Shell>
+        <>
           <AccountingReports />
-        </Shell>
+        </>
       </Route>
       <Route path="/accounting/chart-of-accounts">
-        <Shell>
+        <>
           <ChartOfAccounts />
-        </Shell>
+        </>
       </Route>
       <Route path="/accounting/transactions">
-        <Shell>
+        <>
           <AccountingTransactions />
-        </Shell>
+        </>
       </Route>
       <Route path="/accounting/transactions/:id">
-        {(params) => (
-          <Shell>
-            <AccountingTransactionDetail id={params.id} />
-          </Shell>
-        )}
+        {(params) => (<>
+            <AccountingTransactionDetail id={params.id}/>
+          </>)}
       </Route>
       <Route path="/accounting/posting-rules">
-        <Shell>
+        <>
           <AccountingPostingRules />
-        </Shell>
+        </>
       </Route>
 
       {/* Finance canonical paths */}
       <Route path="/finance/overview">
-        <Shell>
+        <>
           <AccountingDashboard />
-        </Shell>
+        </>
       </Route>
       <Route path="/finance/reports">
-        <Shell>
+        <>
           <AccountingReports />
-        </Shell>
+        </>
       </Route>
       <Route path="/finance/chart-of-accounts">
-        <Shell>
+        <>
           <ChartOfAccounts />
-        </Shell>
+        </>
       </Route>
       <Route path="/finance/transactions">
-        <Shell>
+        <>
           <AccountingTransactions />
-        </Shell>
+        </>
       </Route>
       <Route path="/finance/transactions/:id">
-        {(params) => (
-          <Shell>
-            <AccountingTransactionDetail id={params.id} />
-          </Shell>
-        )}
+        {(params) => (<>
+            <AccountingTransactionDetail id={params.id}/>
+          </>)}
       </Route>
       <Route path="/finance/posting-rules">
-        <Shell>
+        <>
           <AccountingPostingRules />
-        </Shell>
+        </>
       </Route>
       <Route path="/finance/receivables">
-        <Shell>
+        <>
           <SalesInvoices />
-        </Shell>
+        </>
       </Route>
       <Route path="/finance/payables">
-        <Shell>
+        <>
           <PurchaseBills />
-        </Shell>
+        </>
       </Route>
       <Route path="/finance/payment-methods">
-        <Shell>
+        <>
           <PaymentMethods />
-        </Shell>
+        </>
       </Route>
-      <Route path="/procurement/plans"><Shell><PlanningWorkspace plans /></Shell></Route>
+      <Route path="/procurement/plans"><><PlanningWorkspace plans/></></Route>
       <Route path="/finance/budgets">
-        <Shell>
+        <>
           <PlanningWorkspace />
-        </Shell>
+        </>
       </Route>
 
       {/* Legacy Payments & Finance routes — keep for backward compat */}
       <Route path="/payments/invoices">
-        <Shell>
+        <>
           <InvoicesList />
-        </Shell>
+        </>
       </Route>
       <Route path="/payments/invoices/:id">
-        {(params) => (
-          <Shell>
-            <InvoiceDetail id={params.id} />
-          </Shell>
-        )}
+        {(params) => (<>
+            <InvoiceDetail id={params.id}/>
+          </>)}
       </Route>
       <Route path="/payments/methods">
-        <Shell>
+        <>
           <PaymentMethods />
-        </Shell>
+        </>
       </Route>
 
       {/* CRM — Relationships */}
       <Route path="/crm/dashboard">
-        <Shell>
+        <>
           <CRMDashboard />
-        </Shell>
+        </>
       </Route>
       <Route path="/crm/companies">
-        <Shell>
+        <>
           <Companies />
-        </Shell>
+        </>
       </Route>
       <Route path="/crm/people">
-        <Shell>
+        <>
           <People />
-        </Shell>
+        </>
       </Route>
       <Route path="/crm/suppliers">
-        <Shell>
+        <>
           <Suppliers />
-        </Shell>
+        </>
       </Route>
       <Route path="/crm/opportunities">
-        <Shell>
+        <>
           <Opportunities />
-        </Shell>
+        </>
       </Route>
       <Route path="/crm/follow-ups">
-        <Shell>
+        <>
           <FollowUps />
-        </Shell>
+        </>
       </Route>
       <Route path="/crm/performance">
-        <Shell>
+        <>
           <SalesPerformance />
-        </Shell>
+        </>
       </Route>
 
       {/* Ticketing */}
       <Route path="/ticketing/overview">
-        <Shell>
+        <>
           <TicketingOverview />
-        </Shell>
+        </>
       </Route>
       <Route path="/ticketing/queue">
-        <Shell>
+        <>
           <TicketingQueue />
-        </Shell>
+        </>
       </Route>
       <Route path="/ticketing/forms">
-        <Shell>
+        <>
           <TicketingForms />
-        </Shell>
+        </>
       </Route>
       <Route path="/ticketing/automation">
-        <Shell>
+        <>
           <TicketingAutomation />
-        </Shell>
+        </>
       </Route>
       <Route path="/ticketing/settings">
-        <Shell>
+        <>
           <TicketingSettings />
-        </Shell>
+        </>
       </Route>
 
       {/* Reports */}
       <Route path="/weighbridge/reports">
-        <Shell>
+        <>
           <RoleGuard allowedRoles={CAN_VIEW_REPORTS_WORKSPACE}>
             <ReportsDashboard />
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
       <Route path="/reports/dashboard">
-        <Shell>
+        <>
           <RoleGuard allowedRoles={CAN_VIEW_REPORTS_WORKSPACE}>
             <ReportsDashboard />
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
 
       {/* HR */}
-      <Route path="/hr/my-payslips"><Shell><MyPayslips /></Shell></Route>
-      {(['employees', 'leave', 'requests', 'settings'] as const).map(mode => <Route key={mode} path={`/hr/${mode}`}><Shell><HRWorkforce mode={mode} /></Shell></Route>)}
+      <Route path="/hr/my-payslips"><><MyPayslips /></></Route>
+      {(['employees', 'leave', 'requests', 'settings'] as const).map(mode => <Route key={mode} path={`/hr/${mode}`}><><HRWorkforce mode={mode}/></></Route>)}
       <Route path="/hr/staff">
-        <Shell>
+        <>
           <HRStaff />
-        </Shell>
+        </>
       </Route>
 
       {/* Procurement */}
-      <Route path="/platform/organization-structure"><Shell><OrganizationUnits /></Shell></Route>
-      <Route path="/procurement/departments"><Redirect to="/platform/organization-structure" /></Route>
-      <Route path="/procurement/configuration"><Shell><ProcurementConfiguration /></Shell></Route>
+      <Route path="/platform/organization-structure"><><OrganizationUnits /></></Route>
+      <Route path="/procurement/departments"><Redirect to="/platform/organization-structure"/></Route>
+      <Route path="/procurement/configuration"><><ProcurementConfiguration /></></Route>
       <Route path="/procurement/approval-rules">
-        <Shell>
+        <>
           <ProcurementApprovalRules />
-        </Shell>
+        </>
       </Route>
       <Route path="/procurement/requisitions">
-        <Shell>
+        <>
           <ProcurementRequisitions />
-        </Shell>
+        </>
       </Route>
       <Route path="/procurement/receipts">
-        <Shell>
+        <>
           <GoodsReceiptsPage />
-        </Shell>
+        </>
       </Route>
       <Route path="/procurement/purchase-orders">
-        <Shell>
+        <>
           <PurchaseOrders />
-        </Shell>
+        </>
       </Route>
       <Route path="/procurement/vendors">
-        <Shell>
+        <>
           <PurchaseVendors />
-        </Shell>
+        </>
       </Route>
       <Route path="/procurement/bills">
-        <Shell>
+        <>
           <PurchaseBills />
-        </Shell>
+        </>
       </Route>
 
       {/* Inventory */}
       <Route path="/inventory/overview">
-        <Shell>
+        <>
           <InventoryOverview />
-        </Shell>
+        </>
       </Route>
       <Route path="/inventory/stock">
-        <Shell>
+        <>
           <InventoryStock />
-        </Shell>
+        </>
       </Route>
       <Route path="/inventory/warehouses">
-        <Shell>
+        <>
           <InventoryWarehouses />
-        </Shell>
+        </>
       </Route>
       <Route path="/inventory/movements">
-        <Shell>
+        <>
           <InventoryMovements />
-        </Shell>
+        </>
       </Route>
 
       {/* Budgeting */}
       <Route path="/budgeting/overview">
-        <Shell>
+        <>
           <BudgetingOverview />
-        </Shell>
+        </>
       </Route>
 
       {/* Industry Packs */}
       <Route path="/manufacturing/overview">
-        <Shell>
+        <>
           <ManufacturingOverview />
-        </Shell>
+        </>
       </Route>
       <Route path="/retail/overview">
-        <Shell>
+        <>
           <RetailOverview />
-        </Shell>
+        </>
       </Route>
       <Route path="/services/overview">
-        <Shell>
+        <>
           <ServicesOverview />
-        </Shell>
+        </>
       </Route>
 
       {/* Platform Admin — superadmin-only pages */}
       <Route path="/platform/billing">
-        <Shell>
+        <>
           <RoleGuard allowedRoles={["superadmin"]}>
             <BillingCenter />
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
       <Route path="/platform/tenants">
-        <Shell>
+        <>
           <RoleGuard allowedRoles={["superadmin"]}>
             <Tenants />
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
       <Route path="/platform/industries">
-        <Shell>
+        <>
           <RoleGuard allowedRoles={["superadmin"]}>
             <Industries />
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
       <Route path="/platform/modules">
-        <Shell>
+        <>
           <RoleGuard allowedRoles={["superadmin"]}>
             <Modules />
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
       <Route path="/platform/plans">
-        <Shell>
+        <>
           <RoleGuard allowedRoles={["superadmin"]}>
             <Plans />
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
       <Route path="/platform/subscriptions">
-        <Shell>
+        <>
           <RoleGuard allowedRoles={["superadmin"]}>
             <Subscriptions />
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
       <Route path="/platform/licenses">
-        <Shell>
+        <>
           <RoleGuard allowedRoles={["superadmin"]}>
             <Licenses />
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
       <Route path="/platform/integrations">
-        <Shell>
+        <>
           <RoleGuard allowedRoles={["superadmin"]}>
             <Integrations />
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
       <Route path="/platform/backups">
-        <Shell>
+        <>
           <RoleGuard allowedRoles={["superadmin", "tenant_admin"]}>
-            <Backups />
+            <Redirect to="/platform/organization-settings?section=backups" replace />
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
 
       {/* Platform Admin — superadmin + tenant_admin pages */}
       <Route path="/platform/users">
-        <Shell>
+        <>
           <RoleGuard allowedRoles={["superadmin", "tenant_admin"]}>
-            <Users />
+            <Redirect to="/platform/organization-settings?section=user-management" replace />
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
       <Route path="/platform/roles">
-        <Shell>
+        <>
           <RoleGuard allowedRoles={["superadmin", "tenant_admin"]}>
-            <Roles />
+            <Redirect to="/platform/organization-settings?section=roles" replace />
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
       <Route path="/platform/workspace">
-        <Shell>
+        <>
           <RoleGuard allowedRoles={["superadmin"]}>
             <Workspace />
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
       <Route path="/platform/workflows">
-        <Shell>
+        <>
           <RoleGuard allowedRoles={["superadmin", "tenant_admin"]}>
-            <WorkflowCenter />
+            <Redirect to="/platform/organization-settings?section=workflow-center" replace />
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
       <Route path="/platform/company-settings">
-        <Shell>
+        <>
           <RoleGuard allowedRoles={["superadmin", "tenant_admin"]}>
             <OrganizationSettings />
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
       <Route path="/platform/organization-settings">
-        <Shell>
+        <>
           <RoleGuard allowedRoles={["superadmin", "tenant_admin"]}>
             <OrganizationSettings />
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
       <Route path="/platform/audit">
-        <Shell>
+        <>
           <RoleGuard allowedRoles={["superadmin", "tenant_admin"]}>
-            <AuditLogsPage />
+            <Redirect to="/platform/organization-settings?section=audit-logs" replace />
           </RoleGuard>
-        </Shell>
+        </>
       </Route>
 
-      <Route component={NotFound} />
-    </Switch>
-  );
+      <Route component={NotFound}/>
+    </Switch>), [homeContent, role]);
+  const [browserPath] = useLocation();
+  return !isPublicRoute(browserPath) || (browserPath === '/' && !!token && !!user)
+    ? <Shell><WorkspaceOutlet>{routeContent}</WorkspaceOutlet></Shell>
+    : routeContent;
 }
-
 export default function App() {
-  return (
-    <ERPErrorBoundary>
+    return (<ERPErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <TooltipProvider>
             <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-              <Router />
+              <WorkspaceProvider><Router /></WorkspaceProvider>
             </WouterRouter>
             <Toaster />
           </TooltipProvider>
         </AuthProvider>
       </QueryClientProvider>
-    </ERPErrorBoundary>
-  );
+    </ERPErrorBoundary>);
 }

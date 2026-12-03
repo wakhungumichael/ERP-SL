@@ -1,3 +1,4 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useEffect, useMemo, useState } from 'react';
 import type { ComponentType, CSSProperties } from 'react';
@@ -124,10 +125,10 @@ export default function MarketingAppsPage({ tenantCode }: { tenantCode?: string 
       <section className="mx-auto max-w-7xl px-6 pb-14 pt-12 sm:px-8 lg:px-10">
         <div className="mx-auto max-w-4xl text-center">
           <p className="text-sm font-semibold uppercase tracking-[0.24em] text-[#6b7280]">Modules and workflows</p>
-          <h1 className="mt-4 text-[2.35rem] font-semibold leading-[1.02] tracking-[-0.04em] text-[#111827] sm:text-[3.5rem]">
+          <ERPPageTitle className="mt-4 text-[2.35rem] font-semibold leading-[1.02] tracking-[-0.04em] text-[#111827] sm:text-[3.5rem]">
             Tools your teams can actually run the business with.
             <span className="block italic" style={{ color: brand }}>One connected ERP for every department.</span>
-          </h1>
+          </ERPPageTitle>
           <p className="mx-auto mt-5 max-w-3xl text-base leading-8 text-[#4b5563]">
             Explore the SL ERP modules built to help businesses sell, buy, serve customers, manage people, control stock, track money, and stay organized from one system.
           </p>

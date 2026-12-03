@@ -1,3 +1,8 @@
+import {ERPListingActions} from '@/components/erp/listing/listing-scope';
+import {ERPFilterBar} from '@/components/erp/listing/filter-bar';
+import {ERPExistingPagination} from '@/components/erp/listing/listing-scope';
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
+import { readPaymentResponse } from "@/lib/payment-response";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { Link } from 'wouter';
@@ -134,7 +139,8 @@ const BULK_ACTIONS = [
 type BulkAction = (typeof BULK_ACTIONS)[number]['value'];
 
 function canApproveTransaction(t: any) {
-  return ['Draft', 'Recalled'].includes(t.status) && !t.approval_status && !!t.manual_weight_capture;
+  const unpaidFirst = t.weight_type === 'First Weight' && t.payment_required !== false && t.payment_status !== 'Paid' && String(t.payment_mode).toLowerCase() !== 'debt';
+  return ['Draft', 'Recalled'].includes(t.status) && !t.approval_status && !!t.manual_weight_capture && !unpaidFirst;
 }
 
 function canRecallTransaction(t: any) {
@@ -375,7 +381,7 @@ function Pagination({
   }
 
   return (
-    <div className="flex items-center justify-between gap-4 px-1 py-2 border-t bg-card rounded-b-lg">
+    <ERPExistingPagination><div className="flex items-center justify-between gap-4 px-1 py-2 border-t bg-card rounded-b-lg">
       {/* Record info + page size */}
       <div className="flex items-center gap-3 text-xs text-muted-foreground">
         <span className="hidden sm:inline font-mono">
@@ -425,7 +431,7 @@ function Pagination({
           <ChevronsRight className="h-3.5 w-3.5" />
         </Button>
       </div>
-    </div>
+    </div></ERPExistingPagination>
   );
 }
 
@@ -559,8 +565,7 @@ export default function TransactionsList() {
       headers: { Authorization: `Token ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ method, reference }),
     });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body?.error ?? res.statusText);
+    const body = await readPaymentResponse(res);
     return body;
   }, [token]);
 
@@ -676,14 +681,14 @@ export default function TransactionsList() {
       {/* Header */}
       <div className="flex items-start justify-between gap-4 border-b pb-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Transaction Log</h1>
+          <ERPPageTitle className="text-2xl font-bold tracking-tight">Transaction Log</ERPPageTitle>
           {totalCount > 0 && (
             <p className="text-xs text-muted-foreground mt-0.5 font-mono">
               {totalCount.toLocaleString()} total records
             </p>
           )}
         </div>
-        <div className="flex flex-wrap gap-2 shrink-0">
+        <ERPListingActions><div className="flex flex-wrap gap-2 shrink-0">
           <Link href="/weighbridge/weighment-entry">
             <Button variant="outline" size="sm" className="gap-1.5 font-bold uppercase tracking-wide text-xs">
               <Scale className="h-3.5 w-3.5" /> Weighment Entry
@@ -694,11 +699,16 @@ export default function TransactionsList() {
               <Download className="h-3.5 w-3.5" /> Export CSV
             </Button>
           )}
-        </div>
+        </div></ERPListingActions>
       </div>
 
       {/* Filter bar */}
-      <div className="bg-card border rounded-lg shadow-sm">
+      <ERPFilterBar searchSlot={<input
+              placeholder="Search plate, customer, operator, driver…"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60 font-mono"
+            />} filterSlot={<div className="bg-card border rounded-lg shadow-sm">
         {/* Primary filters row */}
         <div className="flex flex-wrap items-center gap-0 divide-x divide-border">
           {/* Status */}
@@ -749,12 +759,7 @@ export default function TransactionsList() {
           {/* Search */}
           <div className="flex items-center gap-2 px-3 py-2 flex-1 min-w-[200px]">
             <Search className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-            <input
-              placeholder="Search plate, customer, operator, driver…"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60 font-mono"
-            />
+            <></>
             {search && (
               <button onClick={() => setSearch('')} className="text-muted-foreground hover:text-foreground">
                 <X className="h-3.5 w-3.5" />
@@ -764,8 +769,8 @@ export default function TransactionsList() {
 
           {/* Toolbar buttons */}
           <div className="flex items-center gap-2 px-3 py-2">
-            <DateRangeFilter value={dateFilter} onChange={setDateFilter} />
-            <ColumnPicker visibleKeys={visibleKeys} onChange={handleColumnsChange} />
+            <></>
+            <></>
             {activeFilterCount > 0 && (
               <Button
                 variant="ghost" size="sm"
@@ -811,9 +816,7 @@ export default function TransactionsList() {
             )}
           </div>
         )}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3">
+      </div>} toolsSlot={<><DateRangeFilter value={dateFilter} onChange={setDateFilter} /><ColumnPicker visibleKeys={visibleKeys} onChange={handleColumnsChange} /><Popover><PopoverTrigger asChild><Button type="button" variant="outline">Bulk actions ({selectedIds.length})</Button></PopoverTrigger><PopoverContent align="end" className="max-h-[70vh] w-[min(32rem,calc(100vw-2rem))] overflow-y-auto"><div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="text-xs font-medium text-muted-foreground">
             {selectedIds.length > 0 ? `${selectedIds.length} selected on this page` : 'Select rows to run bulk actions'}
@@ -887,7 +890,9 @@ export default function TransactionsList() {
             {bulkRunning ? 'Running…' : 'Run'}
           </Button>
         </div>
-      </div>
+      </div></PopoverContent></Popover></>} />
+
+      <></>
 
       {/* Table */}
       <div className="bg-card rounded-lg border shadow-sm overflow-hidden">

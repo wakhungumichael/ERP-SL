@@ -1,4 +1,14 @@
-import { DocumentTemplateGallery } from '@/components/documents/document-template-gallery';
+import {ERPExistingPagination} from '@/components/erp/listing/listing-scope';
+import {useLocation} from 'wouter';
+import {CompactWorkspaceTabs, WorkspaceIconButton} from '@/components/erp/workspace/compact-workspace';
+import {WorkspacePageNavigation} from '@/components/erp/workspace/workspace-ui';
+import SettingsUsers from '@/pages/platform/users';
+import SettingsRoles from '@/pages/platform/roles';
+import SettingsWorkflows from '@/pages/platform/workflow-registry';
+import SettingsAudit from '@/pages/platform/audit-logs';
+import SettingsBackups from '@/pages/platform/backups';
+import {ArrowLeft} from 'lucide-react';
+import { DOCUMENT_DEFAULT_FIELDS, OrganizationDocumentSettings } from '@/components/documents/organization-document-settings';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useState, useEffect } from 'react';
 import { useSearch } from 'wouter';
@@ -30,16 +40,20 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Check, ChevronsUpDown } from 'lucide-react';
 
 const ORGANIZATION_SETTINGS_SECTIONS = [
+  {value:'overview',label:'Overview',icon:Building2},
+  {value:'user-management',label:'User management',icon:Users},
+  {value:'roles',label:'Roles and permissions',icon:Users},
+  {value:'workflow-center',label:'Workflow Center',icon:FileText},
+  {value:'audit-logs',label:'Audit Logs',icon:FileText},
+  {value:'backups',label:'Backups',icon:FileText},
   { value: 'company', label: 'Profile', icon: Building2 },
   { value: 'branding', label: 'Branding', icon: Palette },
   { value: 'public-site', label: 'Public Site', icon: Globe2 },
   { value: 'email', label: 'Email', icon: Mail },
-  { value: 'invoicing', label: 'Invoicing', icon: FileText },
+  { value: 'documents', label: 'Documents', icon: FileText },
   { value: 'taxes-charges', label: 'Taxes & Charges', icon: FileText },
   { value: 'workflow-lifecycle', label: 'Workflow Lifecycle', icon: FileText },
   { value: 'security', label: 'Security', icon: UserCheck },
-  { value: 'templates', label: 'Templates', icon: LayoutTemplate },
-  { value: 'users', label: 'Users', icon: Users },
   { value: 'setup-import', label: 'Setup & Demo', icon: Copy },
   { value: 'branches', label: 'Branches', icon: GitBranch },
   { value: 'departments', label: 'Departments', icon: Users },
@@ -212,11 +226,6 @@ const EMAIL_SETTINGS_FIELDS = [
   'support_email', 'smtp_host', 'smtp_port', 'smtp_user', 'smtp_password',
   'smtp_use_tls', 'smtp_use_ssl', 'smtp_allow_insecure_ssl',
 ] as const;
-const INVOICE_SETTINGS_FIELDS = [
-  'invoice_prefix', 'default_payment_terms_days', 'footer_text', 'default_tax_name',
-  'invoice_address', 'invoice_tax_number', 'invoice_website', 'invoice_payment_instructions',
-  'default_tax_rate',
-] as const;
 const WORKFLOW_LIFECYCLE_SETTINGS_FIELDS = ['document_status_policy'] as const;
 const SESSION_SECURITY_SETTINGS_FIELDS = ['session_timeout_minutes'] as const;
 const DEFAULT_DOCUMENT_STATUS_POLICY = {
@@ -302,7 +311,7 @@ function ListPagination({
   }
 
   return (
-    <div className="flex items-center justify-between gap-4 border-t bg-card px-1 py-2">
+    <ERPExistingPagination><div className="flex items-center justify-between gap-4 border-t bg-card px-1 py-2">
       <div className="flex items-center gap-3 text-xs text-muted-foreground">
         <span className="hidden font-mono sm:inline">
           {totalCount === 0 ? 'No records' : `${from}-${to} of ${totalCount.toLocaleString()}`}
@@ -350,7 +359,7 @@ function ListPagination({
           <ChevronsRight className="h-3.5 w-3.5" />
         </Button>
       </div>
-    </div>
+    </div></ERPExistingPagination>
   );
 }
 
@@ -399,8 +408,8 @@ function DocumentTemplateDialog({
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="max-w-3xl">
-        <DialogHeader><DialogTitle>Create Document Template</DialogTitle></DialogHeader>
+      <DialogContent className="w-[calc(100%-1.5rem)] max-w-4xl max-h-[90dvh]">
+        <DialogHeader><DialogTitle>Create custom document layout</DialogTitle></DialogHeader>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-2">
           <div className="space-y-1.5">
             <Label>Template Name</Label>
@@ -1885,9 +1894,12 @@ export default function OrganizationSettings() {
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [organizationDialogOpen, setOrganizationDialogOpen] = useState(false);
   const [organizationPickerOpen, setOrganizationPickerOpen] = useState(false);
+  const [,navigateSettings] = useLocation();
+  const chooseSettings=(section:string)=>navigateSettings('/platform/organization-settings'+(section==='overview'?'':'?section='+encodeURIComponent(section)));
   const sectionSearch = useSearch();
-  const [settingsSection, setSettingsSection] = useState(() => new URLSearchParams(sectionSearch).get('section') || 'company');
-  useEffect(() => { const section = new URLSearchParams(sectionSearch).get('section'); if (section && ORGANIZATION_SETTINGS_SECTIONS.some(item => item.value === section)) setSettingsSection(section); }, [sectionSearch]);
+  const normalizeSection = (section: string | null) => section === 'invoicing' || section === 'templates' ? 'documents' : section === 'users' ? 'user-management' : section || 'overview';
+  const [settingsSection, setSettingsSection] = useState(() => normalizeSection(new URLSearchParams(sectionSearch).get('section')));
+  useEffect(() => { const section = normalizeSection(new URLSearchParams(sectionSearch).get('section')); if (section && ORGANIZATION_SETTINGS_SECTIONS.some(item => item.value === section)) setSettingsSection(section); }, [sectionSearch]);
   const [testRecipient, setTestRecipient] = useState<string>((user as any)?.email ?? '');
   const [newOrganizationForm, setNewOrganizationForm] = useState({
     name: '',
@@ -1966,6 +1978,7 @@ export default function OrganizationSettings() {
         : DEFAULT_LANDING_PAGE_CONFIG.highlights,
     },
     smtp_password: '',
+    print_qr_codes_enabled: source?.print_qr_codes_enabled !== false,
     invoice_template_id: source?.invoice_template?.id ?? null,
     estimate_template_id: source?.estimate_template?.id ?? null,
     receipt_template_id: source?.receipt_template?.id ?? null,
@@ -1986,11 +1999,14 @@ export default function OrganizationSettings() {
       legal_name: tenant.legal_name ?? '',
       contact_email: tenant.contact_email ?? '',
       contact_phone: tenant.contact_phone ?? '',
+      postal_address: tenant.postal_address ?? '',
+      website: tenant.website ?? '',
+      tax_number: tenant.tax_number ?? '',
       industry_id: tenant.industry?.id ? String(tenant.industry.id) : '',
       default_currency: tenant.default_currency ?? 'KES',
       timezone: tenant.timezone ?? 'Africa/Nairobi',
     });
-  }, [activeMembershipId, tenant?.id, tenant?.name, tenant?.legal_name, tenant?.contact_email, tenant?.contact_phone, tenant?.industry?.id, tenant?.default_currency, tenant?.timezone]);
+  }, [activeMembershipId, tenant?.id, tenant?.name, tenant?.legal_name, tenant?.contact_email, tenant?.contact_phone, tenant?.postal_address, tenant?.website, tenant?.tax_number, tenant?.industry?.id, tenant?.default_currency, tenant?.timezone]);
 
   useEffect(() => {
     if (!organizationId || settingsLoading) {
@@ -2014,7 +2030,14 @@ export default function OrganizationSettings() {
       ...tenantForm,
       industry_id: tenantForm?.industry_id ? Number(tenantForm.industry_id) : null,
     }),
-    onSuccess: () => { toast({ title: 'Organization profile saved' }); qc.invalidateQueries({ queryKey: ['my-tenant'] }); },
+    onSuccess: (response) => {
+      const saved = response?.data ?? response;
+      setSettingsForm((current: any) => current ? { ...current, invoice_address: saved.postal_address ?? '', invoice_website: saved.website ?? '', invoice_tax_number: saved.tax_number ?? '' } : current);
+      toast({ title: 'Organization profile saved' });
+      void qc.invalidateQueries({ queryKey: ['my-tenant'] });
+      void qc.invalidateQueries({ queryKey: ['my-tenant-settings', organizationId] });
+      void qc.invalidateQueries({ queryKey: ['public-site-config'] });
+    },
     onError: (e: any) => toast({ title: 'Error', description: e.message, variant: 'destructive' }),
   });
   const createOrganization = useMutation({
@@ -2058,9 +2081,24 @@ export default function OrganizationSettings() {
       qc.setQueryData(['my-tenant-settings', organizationId], response);
       qc.setQueryData(['dashboard-tenant-settings', organizationId, token], saved);
       void qc.invalidateQueries({ queryKey: ['public-site-config'] });
+      if (fields.includes('invoice_address')) void qc.invalidateQueries({ queryKey: ['my-tenant'] });
       if (fields.includes('session_timeout_minutes')) await refreshUser();
     },
     onError: (e: any) => toast({ title: 'Error', description: e.message, variant: 'destructive' }),
+  });
+  const saveDocumentDefaults = useMutation({
+    mutationFn: async (values: Record<string, unknown>) => {
+      await api(token!, `/tenants/${organizationId}/settings/`, 'PUT', buildSettingsPayload(values, DOCUMENT_DEFAULT_FIELDS));
+      return api(token!, `/tenants/${organizationId}/settings/`);
+    },
+    onSuccess: (response) => {
+      const saved = response?.data ?? response;
+      setSettingsForm(buildSettingsForm(saved));
+      qc.setQueryData(['my-tenant-settings', organizationId], response);
+      qc.setQueryData(['dashboard-tenant-settings', organizationId, token], saved);
+      void qc.invalidateQueries({ queryKey: ['my-tenant'] });
+      toast({ title: 'Document defaults saved' });
+    },
   });
   const savePlatformBranding = useMutation({
     mutationFn: async () => api(
@@ -2359,9 +2397,16 @@ export default function OrganizationSettings() {
     </div>
   );
 
+  const toolPages:Record<string,React.ReactNode>={'user-management':<SettingsUsers/>,'roles':<SettingsRoles/>,'workflow-center':<SettingsWorkflows/>,'audit-logs':<SettingsAudit/>,'backups':<SettingsBackups/>};
+  if(toolPages[settingsSection]) return <WorkspacePageNavigation.Provider value={{
+    tabs:<CompactWorkspaceTabs items={settingsSections} value={settingsSection} onChange={chooseSettings} label="Organization settings sections" />,
+    backAction:<WorkspaceIconButton label="Back to Organization Settings" onClick={()=>chooseSettings('overview')}><ArrowLeft/></WorkspaceIconButton>,
+  }}><div className="organization-settings-tool">{toolPages[settingsSection]}</div></WorkspacePageNavigation.Provider>;
+
   return (
-    <div className="min-w-0 space-y-5">
+    <div className="min-w-0 space-y-2">
       <ERPPageHeader
+        tabs={<CompactWorkspaceTabs items={settingsSections} value={settingsSection} onChange={chooseSettings} label="Organization settings sections" />}
         title="Organization Settings"
         description="Manage your organization's profile, billing, and workspace settings."
         actions={<Button onClick={() => setOrganizationDialogOpen(true)} className="min-h-11 gap-1.5 sm:min-h-9"><Plus className="h-4 w-4" /> New Organization</Button>}
@@ -2412,18 +2457,18 @@ export default function OrganizationSettings() {
         </div>
 
       <Tabs value={settingsSection} onValueChange={setSettingsSection} className="min-w-0 w-full [&_input]:min-w-0 [&>div[role=tabpanel]]:mt-4">
-        <div className="space-y-1.5 sm:hidden">
-          <Label htmlFor="organization-settings-section" className="text-xs">Settings section</Label>
-          <Select value={settingsSection} onValueChange={setSettingsSection}>
-            <SelectTrigger id="organization-settings-section" className="h-11 min-w-0 text-base"><SelectValue /></SelectTrigger>
-            <SelectContent>{settingsSections.map(section => <SelectItem key={section.value} value={section.value}>{section.label}</SelectItem>)}</SelectContent>
-          </Select>
-        </div>
-        <TabsList aria-label="Organization settings sections" className="hidden h-auto w-full flex-wrap justify-start gap-1 rounded-none border-b border-border/80 bg-transparent p-0 pb-2 sm:flex">
-          {settingsSections.map(({ value, label, icon: Icon }) => <TabsTrigger key={value} value={value} className="min-h-9 gap-1.5"><Icon className="h-3.5 w-3.5 shrink-0" />{label}</TabsTrigger>)}
-        </TabsList>
+
 
         {/* ── Organization Profile Tab ──────────────────────────────────── */}
+        <TabsContent value="overview"><div aria-label="Organization settings overview" className="grid gap-3 md:grid-cols-2">
+          {[
+            {label:'Organization',sections:['company','branding','branches','departments']},
+            {label:'Access and communication',sections:['user-management','roles','security','email']},
+            {label:'Documents and operations',sections:['documents','workflow-lifecycle','taxes-charges','setup-import']},
+            {label:'Governance and maintenance',sections:['workflow-center','audit-logs','backups']},
+            {label:'Subscription and public site',sections:['public-site']},
+          ].map(group=><details key={group.label} open className="rounded-md border p-3"><summary className="cursor-pointer font-semibold">{group.label}</summary><div className="mt-2 flex flex-col items-start gap-1">{settingsSections.filter(section=>group.sections.includes(section.value)).map(section=><Button key={section.value} variant="ghost" onClick={()=>chooseSettings(section.value)}>{section.label}</Button>)}</div></details>)}
+        </div></TabsContent>
         <TabsContent value="company" className="mt-6">
           <Tabs defaultValue="profile" className="w-full">
             <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
@@ -2456,6 +2501,19 @@ export default function OrganizationSettings() {
                         <div className="space-y-1.5">
                           <Label>Phone</Label>
                           <Input value={tenantForm.contact_phone ?? ''} onChange={tf('contact_phone')} />
+                        </div>
+                        <div className="space-y-1.5 sm:col-span-2">
+                          <Label htmlFor="organization-postal-address">Postal / Physical Address</Label>
+                          <Textarea id="organization-postal-address" rows={3} value={tenantForm.postal_address ?? ''} onChange={e => setTenantForm((current: any) => ({ ...current, postal_address: e.target.value }))} placeholder={'Building, street or office location\nP.O. Box 12345 - 00100, Nairobi, Kenya'} />
+                          <p className="text-xs text-muted-foreground">Printed on invoices and other organization documents. Include your postal code, town and country.</p>
+                        </div>
+                        <div className="space-y-1.5 min-w-0">
+                          <Label htmlFor="organization-website">Website</Label>
+                          <Input id="organization-website" type="url" maxLength={500} value={tenantForm.website ?? ''} onChange={tf('website')} placeholder="https://example.com" />
+                        </div>
+                        <div className="space-y-1.5 min-w-0">
+                          <Label htmlFor="organization-tax-number">Tax ID / KRA PIN</Label>
+                          <Input id="organization-tax-number" maxLength={80} value={tenantForm.tax_number ?? ''} onChange={tf('tax_number')} placeholder="Organization tax registration number" />
                         </div>
                         <div className="space-y-1.5 sm:col-span-2">
                           <Label>Industry</Label>
@@ -3119,65 +3177,12 @@ export default function OrganizationSettings() {
         </TabsContent>
 
         {/* ── Invoicing Tab ─────────────────────────────────────────────── */}
-        <TabsContent value="invoicing" className="mt-6">
-          <Card>
-            <CardHeader className="bg-muted/20 border-b py-3 px-4">
-              <CardTitle className="text-xs font-bold uppercase tracking-widest">Invoice Settings</CardTitle>
-            </CardHeader>
-            <CardContent className="p-6 space-y-4">
-              {settingsForm && (
-                <>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <Label>Invoice Number Prefix</Label>
-                      <Input value={settingsForm.invoice_prefix ?? 'INV'} onChange={sf('invoice_prefix')} placeholder="INV" maxLength={10} />
-                      <p className="text-xs text-muted-foreground">e.g. INV-2024-0001</p>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label>Default Payment Terms (days)</Label>
-                      <Input value={settingsForm.default_payment_terms_days ?? '30'} onChange={sf('default_payment_terms_days')} type="number" min="0" />
-                    </div>
-                    <div className="space-y-1.5 sm:col-span-2">
-                      <Label htmlFor="issuer-invoice-address">Organization postal / physical address</Label>
-                      <Textarea id="issuer-invoice-address" rows={3} value={settingsForm.invoice_address ?? ''} onChange={sf('invoice_address')} />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="issuer-invoice-tax">Organization tax ID / PIN</Label>
-                      <Input id="issuer-invoice-tax" maxLength={80} value={settingsForm.invoice_tax_number ?? ''} onChange={sf('invoice_tax_number')} />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="issuer-invoice-website">Website</Label>
-                      <Input id="issuer-invoice-website" type="url" placeholder="https://example.com" value={settingsForm.invoice_website ?? ''} onChange={sf('invoice_website')} />
-                    </div>
-                    <div className="space-y-1.5 sm:col-span-2">
-                      <Label htmlFor="issuer-invoice-payment">Invoice payment instructions</Label>
-                      <Textarea id="issuer-invoice-payment" rows={4} value={settingsForm.invoice_payment_instructions ?? ''} onChange={sf('invoice_payment_instructions')} placeholder="Bank or mobile payment details and the payment reference to use" />
-                    </div>
-                    <div className="space-y-1.5 sm:col-span-2">
-                      <Label>Invoice Footer Text</Label>
-                      <Input value={settingsForm.footer_text ?? ''} onChange={sf('footer_text')} placeholder="Thank you for your business." />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label>Default Tax Name</Label>
-                      <Input value={settingsForm.default_tax_name ?? 'VAT'} onChange={sf('default_tax_name')} placeholder="VAT" />
-                      <p className="text-xs text-muted-foreground">Shared tax label used across sales, purchases, and customer documents.</p>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label>Default Tax Rate (%)</Label>
-                      <Input value={settingsForm.default_tax_rate ?? '0'} onChange={sf('default_tax_rate')} type="number" min="0" step="0.01" />
-                      <p className="text-xs text-muted-foreground">Used as the starting tax rate when creating products, services, and billable lines.</p>
-                    </div>
-                  </div>
-                  <Button onClick={() => saveSettings.mutate(INVOICE_SETTINGS_FIELDS)} disabled={saveSettings.isPending}>
-                    {saveSettings.isPending ? 'Saving…' : 'Save Invoice Settings'}
-                  </Button>
-                </>
-              )}
-            </CardContent>
-          </Card>
-          <Card className="mt-6"><CardContent className="p-4 sm:p-6">
-            <DocumentTemplateGallery templates={templates} settings={settings} pending={selectDocumentTemplate.isPending} onSelect={template => selectDocumentTemplate.mutate(template)} onPreview={previewTemplate} />
-          </CardContent></Card>
+        <TabsContent value="documents" className="mt-6">
+          <OrganizationDocumentSettings key={organizationId} settings={settings} templates={templates} loading={settingsLoading || !settingsForm}
+            saving={saveDocumentDefaults.isPending} selecting={selectDocumentTemplate.isPending}
+            onSave={values => saveDocumentDefaults.mutateAsync(values)}
+            onSelect={template => selectDocumentTemplate.mutate(template)} onPreview={previewTemplate}
+            onCreateTemplate={() => setTemplateDialogOpen(true)} />
         </TabsContent>
 
         <TabsContent value="taxes-charges" className="mt-6">
@@ -3221,13 +3226,6 @@ export default function OrganizationSettings() {
               )}
             </CardContent>
           </Card>
-        </TabsContent>
-
-        <TabsContent value="templates" className="mt-6">
-          <Card><CardContent className="space-y-5 p-4 sm:p-6">
-            <div className="flex justify-end"><Button size="sm" onClick={() => setTemplateDialogOpen(true)} className="gap-1.5"><Plus className="h-3.5 w-3.5" />New Template</Button></div>
-            <DocumentTemplateGallery templates={templates} settings={settings} pending={selectDocumentTemplate.isPending} onSelect={template => selectDocumentTemplate.mutate(template)} onPreview={previewTemplate} />
-          </CardContent></Card>
         </TabsContent>
 
         <TabsContent value="users" className="mt-6">

@@ -1,3 +1,4 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, ChevronLeft, ChevronRight, Layers3 } from 'lucide-react';
@@ -62,10 +63,10 @@ export default function MarketingPricingPage({ tenantCode }: { tenantCode?: stri
       <section className="mx-auto max-w-7xl px-6 pb-14 pt-12 sm:px-8 lg:px-10">
         <div className="mx-auto max-w-4xl text-center">
           <p className="text-sm font-semibold uppercase tracking-[0.24em] text-[#6b7280]">Pricing</p>
-          <h1 className="mt-4 text-[2.7rem] font-semibold leading-[1] tracking-[-0.05em] text-[#111827] sm:text-[4rem]">
+          <ERPPageTitle className="mt-4 text-[2.7rem] font-semibold leading-[1] tracking-[-0.05em] text-[#111827] sm:text-[4rem]">
             Pricing plans built for
             <span className="block italic" style={{ color: brand }}>business growth at every stage.</span>
-          </h1>
+          </ERPPageTitle>
           <p className="mx-auto mt-5 max-w-3xl text-base leading-8 text-[#4b5563]">
             Choose the package that fits your business now, then add more users, more modules, and stronger operational control without changing systems.
           </p>

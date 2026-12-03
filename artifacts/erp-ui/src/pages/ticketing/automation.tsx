@@ -1,3 +1,4 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -197,7 +198,7 @@ export default function TicketingAutomation() {
   return (
     <div className="space-y-6 p-6">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight">Automation Flow</h1>
+        <ERPPageTitle className="text-3xl font-semibold tracking-tight">Automation Flow</ERPPageTitle>
         <p className="mt-1 text-sm text-muted-foreground">Describe business rules in plain terms and wire outbound updates for downstream systems.</p>
       </div>
 

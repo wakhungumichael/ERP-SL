@@ -1,3 +1,5 @@
+import {ERPExistingPagination} from '@/components/erp/listing/listing-scope';
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -352,7 +354,7 @@ function TablePager({
   totalRows?: number;
 }) {
   return (
-    <div className="flex items-center justify-between border-t px-4 py-3 text-sm">
+    <ERPExistingPagination><div className="flex items-center justify-between border-t px-4 py-3 text-sm">
       <div className="text-muted-foreground">{typeof totalRows === 'number' ? `${totalRows} record${totalRows === 1 ? '' : 's'} · ` : ''}Page {page} of {totalPages}</div>
       <div className="flex items-center gap-2">
         {onPageSizeChange && <Select value={String(pageSize ?? PAGE_SIZE)} onValueChange={(value) => onPageSizeChange(Number(value))}><SelectTrigger className="h-8 w-28 text-xs"><SelectValue /></SelectTrigger><SelectContent>{[5, 10, 25, 50].map((size) => <SelectItem key={size} value={String(size)}>{size} / page</SelectItem>)}</SelectContent></Select>}
@@ -363,7 +365,7 @@ function TablePager({
           Next <ChevronRight className="ml-1 h-4 w-4" />
         </Button>
       </div>
-    </div>
+    </div></ERPExistingPagination>
   );
 }
 
@@ -1308,7 +1310,7 @@ export default function AccountingReports() {
     <div className="w-full space-y-5 p-4 md:p-6">
       <div className="flex flex-col gap-4 border-b pb-4 xl:flex-row xl:items-end xl:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Financial Reports</h1>
+          <ERPPageTitle className="text-2xl font-bold tracking-tight">Financial Reports</ERPPageTitle>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Analyze financial position, performance, and underlying transactions.</p>
         </div>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">

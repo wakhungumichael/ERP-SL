@@ -1,3 +1,4 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -905,7 +906,7 @@ function ReportsDashboardContent() {
     return (
       <Card className="border-border/70 shadow-sm">
         <CardContent className="p-10 text-center">
-          <h1 className="text-xl font-bold">Access Denied</h1>
+          <ERPPageTitle className="text-xl font-bold">Access Denied</ERPPageTitle>
           <p className="mt-2 text-sm text-muted-foreground">
             Your role does not have permission to view weighbridge reports.
           </p>
@@ -1261,7 +1262,7 @@ export default function ReportsDashboard() {
       <div className="mx-auto flex min-h-[55vh] max-w-xl flex-col items-center justify-center gap-4 text-center">
         <div className="rounded-full bg-muted p-4"><FileSpreadsheet className="h-8 w-8 text-muted-foreground" /></div>
         <div>
-          <h1 className="text-2xl font-bold">Reports access is not assigned</h1>
+          <ERPPageTitle className="text-2xl font-bold">Reports access is not assigned</ERPPageTitle>
           <p className="mt-2 text-sm text-muted-foreground">Ask an administrator to grant your role the ERP Reports permission.</p>
         </div>
       </div>

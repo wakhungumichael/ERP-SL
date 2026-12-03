@@ -55,6 +55,7 @@ export interface DashboardBranding {
 }
 
 export interface DashboardTenantContextValue {
+  showDashboard?: boolean;
   tenantId: number | null;
   tenantName: string;
   tenantCode: string;

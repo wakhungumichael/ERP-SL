@@ -1,3 +1,4 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -234,7 +235,7 @@ export default function TicketingSettings() {
   return (
     <div className="space-y-6 p-6">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight">Ticketing Setup</h1>
+        <ERPPageTitle className="text-3xl font-semibold tracking-tight">Ticketing Setup</ERPPageTitle>
         <p className="mt-1 text-sm text-muted-foreground">Guide an admin through branding, access policy, and publishing without exposing raw config blobs.</p>
       </div>
 

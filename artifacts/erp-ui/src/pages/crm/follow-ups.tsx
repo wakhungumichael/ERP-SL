@@ -1,3 +1,4 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -254,7 +255,7 @@ export default function FollowUpsPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between border-b pb-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Follow-ups</h1>
+          <ERPPageTitle className="text-3xl font-bold tracking-tight">Follow-ups</ERPPageTitle>
           <p className="text-sm text-muted-foreground mt-1">Track overdue work, today’s follow-ups, upcoming touchpoints, and recent activity.</p>
         </div>
         <LogFollowUpDialog />

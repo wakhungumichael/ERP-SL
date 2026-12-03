@@ -31,6 +31,7 @@ from rest_framework.views import APIView
 from PIL import Image, UnidentifiedImageError
 
 from Platform_Core.documents import render_business_document, render_transaction_receipt
+from Platform_Core.receipt_time import format_receipt_datetime, receipt_timezone
 from Platform_Core.branch_sync import get_operational_branches_for_tenant
 from Platform_Core.accounting import assert_posting_allowed, sync_transaction_posting
 from Platform_Core.models import OrganizationMembership, Tenant, TenantSettings, TenantUserProfile
@@ -196,6 +197,18 @@ class VehicleSerializer(serializers.ModelSerializer):
     def get_vehicle_type_name(self, obj):
         return getattr(getattr(obj, "vehicle_type", None), "name", "")
 
+    def validate(self, attrs):
+        request = self.context.get('request')
+        tenant = (getattr(self.instance, 'tenant', None) or
+                  getattr(getattr(self.instance, 'customer', None), 'tenant', None) or
+                  (_get_request_user_tenant(request.user) if request else None))
+        if tenant:
+            for key in ['customer', 'vehicle_type']:
+                value = attrs.get(key)
+                if value is not None and value.tenant_id not in (None, tenant.pk):
+                    raise serializers.ValidationError({key: 'Choose an entry from this organization.'})
+        return attrs
+
     def validate_number_plate(self, value):
         display_value = " ".join(str(value or "").upper().split())
         compact_value = normalize_plate(display_value)
@@ -219,6 +232,7 @@ class VehicleSerializer(serializers.ModelSerializer):
 
 
 class TransactionSerializer(serializers.ModelSerializer):
+    item = serializers.PrimaryKeyRelatedField(queryset=Item.objects.all(), required=False)
     camera_snapshot = serializers.CharField(write_only=True, required=False, allow_blank=True)
     camera_image_url = serializers.SerializerMethodField()
     manual_evidence_upload = serializers.CharField(write_only=True, required=False, allow_blank=True)
@@ -239,6 +253,10 @@ class TransactionSerializer(serializers.ModelSerializer):
     actor_user_id = serializers.SerializerMethodField()
     actor_display_name = serializers.SerializerMethodField()
     actor_username = serializers.SerializerMethodField()
+    receipt_timezone = serializers.SerializerMethodField()
+
+    def get_receipt_timezone(self, obj):
+        return str(receipt_timezone(getattr(obj, "tenant", None)))
 
     def get_item_name(self, obj):
         return getattr(getattr(obj, "item", None), "name", "")
@@ -374,6 +392,10 @@ class TransactionSerializer(serializers.ModelSerializer):
         return normalized or "Draft"
 
     def validate(self, attrs):
+        if self.instance is None and not self.partial and "item" not in attrs and _resolve_payload_flow_kind(
+            operation_type=attrs.get("operation_type"), weight_type=attrs.get("weight_type", "")
+        ) != "second":
+            raise serializers.ValidationError({"item": "Choose a commodity for this transaction."})
         payment_status = (attrs.get("payment_status") or "").strip()
         current_status = (getattr(self.instance, "status", "") or "").strip()
         if payment_status == "Paid" and self.instance and current_status != "Completed":
@@ -410,7 +432,7 @@ class TransactionSerializer(serializers.ModelSerializer):
             "vehicle", "vehicle_plate",
             "vehicle_type", "vehicle_type_name",
             "operation_type", "operation_type_name", "operation_type_flow_kind", "payment_required",
-            "actor_user_id", "actor_display_name", "actor_username",
+            "actor_user_id", "actor_display_name", "actor_username", "receipt_timezone",
             "operator", "driver_name", "driver_phone", "item", "item_name",
             "gross_weight", "tare_weight", "net_weight",
             "gross_weight_date", "tare_weight_date",
@@ -826,6 +848,9 @@ def _finalize_transaction_workflow(transaction):
             transaction.tare_weight_date = transaction.tare_weight_date or now
             transaction.save()
 
+            first.item = transaction.item
+            first.driver_name = transaction.driver_name
+            first.driver_phone = transaction.driver_phone
             first.tare_weight = transaction.tare_weight
             first.net_weight = transaction.net_weight
             first.status = finalized_status
@@ -881,7 +906,45 @@ def _transaction_requires_approval(transaction):
     return transaction.status in OPEN_TRANSACTION_STATUSES and bool(transaction.manual_weight_capture)
 
 
+def _first_weight_block_message(transaction):
+    reference = f"TX-{transaction.id:05d}"
+    if (transaction.status or '').lower() == 'draft':
+        return f"{reference} is a draft. Record any required payment, then complete its approval before capturing another first weight."
+    return f"Payment is pending for {reference} ({transaction.payment_mode or 'payment method not selected'}). Record payment on that ticket before capturing another first weight."
+
+
+def _payment_required_before_approval(transaction):
+    return (_resolve_transaction_flow(transaction) == 'first'
+            and _transaction_requires_payment(transaction)
+            and (transaction.payment_mode or '').strip().lower() != 'debt'
+            and (transaction.payment_status or '').strip().lower() != 'paid')
+
+
+def _require_approval_payment(transaction):
+    if _payment_required_before_approval(transaction):
+        raise serializers.ValidationError({'error': 'Payment is pending. Record payment using Receive Payment before approving this first weight. Debt transactions are exempt.'})
+
+
+def _can_pay_before_approval(transaction):
+    return (_resolve_transaction_flow(transaction) == 'first'
+            and transaction.status in {'Draft', 'Recalled', 'In Progress'}
+            and not transaction.approval_status)
+
+
+def _approval_result(transaction):
+    payment_pending = _transaction_requires_payment(transaction) and (transaction.payment_status or '').strip().lower() == 'pending' and (transaction.payment_mode or '').strip().lower() != 'debt'
+    return {
+        'payment_pending': payment_pending,
+        'message': ('Transaction approved. Payment is pending; use Receive Payment to record it.' +
+                    (' Another first weight for this vehicle remains blocked until payment is recorded.' if _blocks_new_first_weight(transaction) else ''))
+                   if payment_pending else 'Transaction approved and completed.',
+        'transaction': TransactionSerializer(transaction).data,
+    }
+
+
+
 def _approve_transaction(transaction):
+    _require_approval_payment(transaction)
     now = timezone.now()
     flow_kind = _resolve_transaction_flow(transaction)
 
@@ -905,6 +968,9 @@ def _approve_transaction(transaction):
             transaction.gross_weight_date = transaction.gross_weight_date or first.gross_weight_date or first.created_at or now
             transaction.tare_weight_date = transaction.tare_weight_date or now
 
+            first.item = transaction.item
+            first.driver_name = transaction.driver_name
+            first.driver_phone = transaction.driver_phone
             first.tare_weight = transaction.tare_weight
             first.net_weight = transaction.net_weight
             first.status = "Completed"
@@ -1253,6 +1319,17 @@ class TransactionListCreateView(generics.ListCreateAPIView):
                         "Select an unpaired first weight for this vehicle that is within the branch's maximum first-weight age."
                     )
                 })
+            # Omitted fields inherit the pending ticket for older clients.
+            # Empty vehicles use the existing EMPTY commodity catalogue entry.
+            validated.setdefault("item", first_weight.item)
+            validated.setdefault("driver_name", first_weight.driver_name)
+            validated.setdefault("driver_phone", first_weight.driver_phone)
+            selected_item = validated.get("item")
+            if selected_item is not None and (
+                selected_item.tenant_id not in (None, getattr(user_tenant, "pk", None))
+                or selected_item.branch_id not in (None, first_weight.branch_id)
+            ):
+                raise serializers.ValidationError({"item": "Choose a commodity available in the first ticket's organization and branch."})
 
         duplicate = _find_open_transaction_duplicate(
             tenant=user_tenant,
@@ -1317,9 +1394,13 @@ class TransactionDetailView(generics.RetrieveUpdateAPIView):
         current = self.get_object()
         if current.status == "Completed":
             raise serializers.ValidationError("Completed transactions are locked. Recall the transaction before editing.")
+        if _can_pay_before_approval(current) and current.payment_status == 'Paid':
+            raise serializers.ValidationError('Payment is already recorded. Approve this first weight before making further changes.')
         try:
             with db_transaction.atomic():
                 tx = serializer.save(last_modified_by=self.request.user)
+                if _transaction_requires_approval(current):
+                    tx.manual_weight_capture = True
                 if tx.status not in REVIEWABLE_TRANSACTION_STATUSES:
                     tx.status = "Draft"
                     tx.save(update_fields=["status", "updated_at"])
@@ -1400,6 +1481,10 @@ class WorkflowContextView(APIView):
             for tx in tx_qs.filter(vehicle=vehicle, status__in=OPEN_TRANSACTION_STATUSES).order_by("-updated_at", "-created_at", "-id")[:10]
         ]
 
+        first_weight_blocker = next((tx for tx in tx_qs.filter(vehicle=vehicle, paired=False)
+                                    .filter(_flow_filter_q('first')).select_related('operation_type').order_by('-updated_at', '-created_at', '-id')
+                                    if _blocks_new_first_weight(tx)), None)
+
         has_pending = first_weight_tx is not None
 
         return Response({
@@ -1414,6 +1499,13 @@ class WorkflowContextView(APIView):
             "first_weight_transaction": TransactionSerializer(first_weight_tx).data if has_pending else None,
             "latest_transaction_defaults": _transaction_prefill_defaults(latest_tx),
             "open_transactions": open_transactions,
+            "first_weight_blocker": ({
+                "id": first_weight_blocker.pk, "status": first_weight_blocker.status, "flow_kind": "first",
+                "weight_type": first_weight_blocker.weight_type,
+                "operation_type_name": getattr(first_weight_blocker.operation_type, 'name', '') or 'First weight',
+                "payment_mode": first_weight_blocker.payment_mode, "payment_status": first_weight_blocker.payment_status,
+                "message": _first_weight_block_message(first_weight_blocker),
+            } if first_weight_blocker else None),
             "max_first_weight_age_days": max_age_days,
             "message": (
                 f"Vehicle {vehicle.number_plate} has a pending first weight of "
@@ -1790,12 +1882,14 @@ class TransactionApproveView(APIView):
     """
     permission_classes = [IsAuthenticated]
 
+    @db_transaction.atomic
     def post(self, request, pk):
         try:
             tx = _get_tenant_scoped_transaction(request.user, pk)
         except Transaction.DoesNotExist:
             return Response({"error": f"Transaction {pk} not found."}, status=status.HTTP_404_NOT_FOUND)
 
+        tx = Transaction.objects.select_for_update().get(pk=tx.pk)
         if not (
             request.user.is_superuser
             or request.user.is_staff
@@ -1815,7 +1909,7 @@ class TransactionApproveView(APIView):
 
         tx.last_modified_by = request.user
         _approve_transaction(tx)
-        return Response({"message": "Transaction approved and completed.", "transaction": TransactionSerializer(tx).data})
+        return Response(_approval_result(tx))
 
 
 class TransactionRecallView(APIView):
@@ -1991,7 +2085,7 @@ class TransactionEmailReceiptView(APIView):
         def _dt(v):
             if not v:
                 return "—"
-            return v.strftime("%d %b %Y %H:%M") if hasattr(v, "strftime") else str(v)
+            return format_receipt_datetime(v, tenant=tx.tenant, date_format="d M Y H:i")
 
         is_completed = tx.status == "Completed"
         status_color = "#16a34a" if is_completed else "#d97706"
@@ -2585,6 +2679,13 @@ class ItemListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated]
     queryset = Item.objects.all().order_by("name")
 
+    def paginate_queryset(self, queryset):
+        # Transaction pickers need the complete scoped catalogue so an item
+        # remains selectable after creating it, refetching, or reopening a form.
+        if self.request.query_params.get("picker") == "1":
+            return None
+        return super().paginate_queryset(queryset)
+
     def get_queryset(self):
         queryset = _tenant_scoped_reference_queryset(self.queryset, self.request.user)
         branch_id = self.request.query_params.get("branch_id")
@@ -2984,6 +3085,7 @@ class TransactionReceivePaymentView(APIView):
     """
     permission_classes = [IsAuthenticated]
 
+    @db_transaction.atomic
     def post(self, request, pk):
         try:
             tx = _get_tenant_scoped_transaction(
@@ -2993,6 +3095,7 @@ class TransactionReceivePaymentView(APIView):
         except Transaction.DoesNotExist:
             return Response({"error": f"Transaction {pk} not found."}, status=status.HTTP_404_NOT_FOUND)
 
+        tx = Transaction.objects.select_for_update().select_related('operation_type', 'auto_invoice').get(pk=tx.pk)
         if tx.payment_status == "Paid":
             return Response(
                 {
@@ -3009,7 +3112,7 @@ class TransactionReceivePaymentView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if tx.status != "Completed" or not tx.approval_status:
+        if tx.status != "Completed" and not _can_pay_before_approval(tx):
             return Response(
                 {"error": "Approve and complete the transaction before recording payment."},
                 status=status.HTTP_400_BAD_REQUEST,

@@ -1,3 +1,5 @@
+import {ERPExistingPagination} from '@/components/erp/listing/listing-scope';
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -467,7 +469,7 @@ export default function BillsPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold">Supplier bills</h1>
+          <ERPPageTitle className="text-2xl font-semibold">Supplier bills</ERPPageTitle>
           <p className="text-sm text-muted-foreground">
             Review received supplier invoices, confirm matching, and move them into payment.
           </p>
@@ -621,7 +623,7 @@ export default function BillsPage() {
       </Card>
 
       {bills.length > 0 ? (
-        <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+        <ERPExistingPagination><div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="text-sm text-muted-foreground">
             Showing page {page} of {totalPages} with {bills.length} supplier bills
           </div>
@@ -640,7 +642,7 @@ export default function BillsPage() {
             <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
             <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Next</Button>
           </div>
-        </div>
+        </div></ERPExistingPagination>
       ) : null}
 
       {/* Create Dialog */}

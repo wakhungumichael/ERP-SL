@@ -1,3 +1,4 @@
+import {ERPPageHeader} from '@/components/erp/workspace/workspace-ui';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useEffect, useState } from "react";
 import { useAuth } from "@/context/use-auth";
@@ -1215,14 +1216,7 @@ export default function Users() {
         />
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Users</h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Manage platform users and organization access
-          </p>
-        </div>
-        <div className="flex gap-2">
+      <ERPPageHeader title="Users" actions={<div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => refetch()}>
             <RefreshCw className="h-3.5 w-3.5" />
           </Button>
@@ -1233,8 +1227,7 @@ export default function Users() {
           >
             <Plus className="h-3.5 w-3.5" /> Invite User
           </Button>
-        </div>
-      </div>
+        </div>} />
 
       {/* Filters */}
       <div className="flex flex-wrap gap-3">

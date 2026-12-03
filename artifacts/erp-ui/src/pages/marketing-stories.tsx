@@ -1,3 +1,4 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { MessageSquareQuote } from 'lucide-react';
 import { Link } from 'wouter';
@@ -32,10 +33,10 @@ export default function MarketingStoriesPage({ tenantCode }: { tenantCode?: stri
       <section className="mx-auto max-w-7xl px-6 pb-14 pt-12 sm:px-8 lg:px-10">
         <div className="mx-auto max-w-4xl text-center">
           <p className="text-sm font-semibold uppercase tracking-[0.24em] text-[#6b7280]">Stories and outcomes</p>
-          <h1 className="mt-4 text-[3rem] font-semibold leading-[0.98] tracking-[-0.05em] text-[#111827] sm:text-[4.3rem]">
+          <ERPPageTitle className="mt-4 text-[3rem] font-semibold leading-[0.98] tracking-[-0.05em] text-[#111827] sm:text-[4.3rem]">
             Real operational calm.
             <span className="block italic" style={{ color: brand }}>Not just more software.</span>
-          </h1>
+          </ERPPageTitle>
           <p className="mx-auto mt-5 max-w-3xl text-base leading-8 text-[#4b5563]">
             Better platforms don’t just add features. They reduce friction, improve visibility,
             and help teams make cleaner decisions every day.

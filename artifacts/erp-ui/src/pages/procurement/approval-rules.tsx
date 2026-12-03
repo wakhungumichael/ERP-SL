@@ -1,3 +1,5 @@
+import {ERPExistingPagination} from '@/components/erp/listing/listing-scope';
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -233,9 +235,9 @@ export default function ProcurementApprovalRules() {
     <div className="space-y-6 p-6">
       <div className="flex items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">
+          <ERPPageTitle className="text-3xl font-semibold tracking-tight">
             Approval routing
-          </h1>
+          </ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Decide who approves spending by amount band and, if needed, by cost
             center.
@@ -508,7 +510,7 @@ export default function ProcurementApprovalRules() {
       ))}
 
       {rules.length > 0 ? (
-        <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+        <ERPExistingPagination><div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="text-sm text-muted-foreground">
             Showing page {page} of {totalPages} with {rules.length} approval
             routes
@@ -548,7 +550,7 @@ export default function ProcurementApprovalRules() {
               Next
             </Button>
           </div>
-        </div>
+        </div></ERPExistingPagination>
       ) : null}
     </div>
   );

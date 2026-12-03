@@ -1,3 +1,4 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useGetWeighbridgeDashboard, getGetWeighbridgeDashboardQueryKey } from '@workspace/api-client-react';
 import { Link } from 'wouter';
@@ -40,7 +41,7 @@ export default function WeighbridgeOverview() {
     <div className="space-y-8">
       <div className="flex flex-col gap-4 border-b pb-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Weighbridge Overview</h1>
+          <ERPPageTitle className="text-3xl font-bold tracking-tight">Weighbridge Overview</ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Dedicated operational dashboard for daily throughput, statuses, and recent bridge activity.
           </p>

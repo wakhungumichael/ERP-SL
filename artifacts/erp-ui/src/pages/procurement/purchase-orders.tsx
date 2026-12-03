@@ -1,3 +1,5 @@
+import {ERPExistingPagination} from '@/components/erp/listing/listing-scope';
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { downloadDocumentPdf } from '@/lib/document-download';
 import { useState, useCallback } from 'react';
@@ -406,9 +408,9 @@ export default function PurchaseOrders() {
       {/* Header */}
       <div className="flex items-start justify-between gap-4 border-b pb-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <ERPPageTitle className="text-2xl font-bold tracking-tight flex items-center gap-2">
             <ShoppingCart className="h-6 w-6 text-primary" /> Purchase orders
-          </h1>
+          </ERPPageTitle>
           <p className="text-sm text-muted-foreground mt-0.5">Track supplier commitments from draft to delivery.</p>
         </div>
         {!selectedPO ? (
@@ -525,7 +527,7 @@ export default function PurchaseOrders() {
           </Card>
 
           {orders.length > 0 ? (
-            <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+            <ERPExistingPagination><div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-sm text-muted-foreground">
                 Showing page {page} of {totalPages} with {orders.length} purchase orders
               </div>
@@ -544,7 +546,7 @@ export default function PurchaseOrders() {
                 <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
                 <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Next</Button>
               </div>
-            </div>
+            </div></ERPExistingPagination>
           ) : null}
         </>
       )}

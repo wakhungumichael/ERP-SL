@@ -1,3 +1,5 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
+import { readPaymentResponse } from "@/lib/payment-response";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/use-auth';
@@ -248,8 +250,7 @@ function ReceivePaymentDialog({ open, onOpenChange, transactionId, token, onSucc
         headers: { Authorization: `Token ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ method, reference, payment_received_at: receivedAt ? new Date(receivedAt).toISOString() : undefined }),
       });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body?.error ?? res.statusText);
+      const body = await readPaymentResponse(res);
       toast({ title: 'Payment updated', description: body?.message ?? 'Transaction payment updated.' });
       onSuccess(body.invoice_id ?? null);
       onOpenChange(false);
@@ -344,6 +345,7 @@ export default function TransactionDetail({ id }: { id: string }) {
   // ── Actions ─────────────────────────────────────────────────────────────────
 
   const canApprove       = CAN_APPROVE.includes(role) && ['Draft', 'Recalled'].includes(tx.status) && !tx.approval_status && !!tx.manual_weight_capture;
+  const approvalPaymentPending = tx.weight_type === 'First Weight' && tx.payment_required !== false && tx.payment_status !== 'Paid' && String(tx.payment_mode).toLowerCase() !== 'debt' && !tx.approval_status;
   const canRecall        = CAN_RECALL.includes(role) && tx.status === 'Completed';
   const canReject        = CAN_APPROVE.includes(role) && tx.status !== 'Completed';
   const canExport        = CAN_EXPORT.includes(role);
@@ -399,9 +401,9 @@ export default function TransactionDetail({ id }: { id: string }) {
           </Link>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold tracking-tight font-mono">
+              <ERPPageTitle className="text-2xl font-bold tracking-tight font-mono">
                 TX-{String(tx.id).padStart(5, '0')}
-              </h1>
+              </ERPPageTitle>
               <span className={`px-2.5 py-0.5 rounded text-[10px] font-bold tracking-widest uppercase border ${STATUS_STYLE[tx.status] ?? 'bg-secondary border-border'}`}>
                 {tx.status}
               </span>
@@ -460,7 +462,7 @@ export default function TransactionDetail({ id }: { id: string }) {
               size="sm"
               variant="outline"
               className="gap-1.5 text-xs font-bold uppercase tracking-wide border-emerald-400 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-900/20"
-              disabled={acting !== null}
+              disabled={acting !== null || approvalPaymentPending}
               onClick={() => postAction('approve')}
             >
               <BadgeCheck className="h-3.5 w-3.5" />
@@ -533,6 +535,11 @@ export default function TransactionDetail({ id }: { id: string }) {
       </div>
 
       {/* Manual capture warning */}
+      {approvalPaymentPending && <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+        <p className="font-semibold">Payment required before approval</p>
+        <p className="mt-1">Use Receive Payment to record payment, then approve this first weight. Debt transactions are exempt.</p>
+      </div>}
+
       {tx.manual_weight_capture && (
         <div className="flex items-start gap-3 p-4 rounded-lg bg-amber-50 border border-amber-200 dark:bg-amber-900/20 dark:border-amber-800">
           <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />

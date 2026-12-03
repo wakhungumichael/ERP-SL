@@ -1,3 +1,7 @@
+import {ERPListingActions} from '@/components/erp/listing/listing-scope';
+import {ERPFilterBar} from '@/components/erp/listing/filter-bar';
+import {ERPExistingPagination} from '@/components/erp/listing/listing-scope';
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { useAuth } from '@/context/use-auth';
@@ -7,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
   Plus, Search, Truck, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
-  X, SlidersHorizontal, GripVertical,
+  X, SlidersHorizontal, GripVertical, Pencil,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -16,6 +20,7 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { hasPermission } from '@/lib/permissions';
+import { apiErrorFromResponse, formatApiError } from '@/lib/api-errors';
 
 async function fetchList(url: string, token: string | null) {
   const res = await fetch(url, { headers: { Authorization: `Token ${token}` } });
@@ -229,7 +234,7 @@ function Pagination({
   }
 
   return (
-    <div className="flex items-center justify-between gap-4 rounded-b-lg border-t bg-card px-1 py-2">
+    <ERPExistingPagination><div className="flex items-center justify-between gap-4 rounded-b-lg border-t bg-card px-1 py-2">
       <div className="flex items-center gap-3 text-xs text-muted-foreground">
         <span className="hidden font-mono sm:inline">
           {totalCount === 0 ? 'No records' : `${from}–${to} of ${totalCount.toLocaleString()}`}
@@ -281,7 +286,7 @@ function Pagination({
           <ChevronsRight className="h-3.5 w-3.5" />
         </Button>
       </div>
-    </div>
+    </div></ERPExistingPagination>
   );
 }
 
@@ -462,13 +467,18 @@ export default function VehiclesList() {
       <div className="flex items-start justify-between gap-4 border-b pb-5">
         <div>
           <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.18em] text-primary">Weighbridge</p>
-          <h1 className="text-2xl font-bold tracking-tight">Fleet Registry</h1>
+          <ERPPageTitle className="text-2xl font-bold tracking-tight">Fleet Registry</ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">Manage registered vehicles, customer ownership, and fleet classification.</p>
         </div>
-        {canAddVehicle ? <CreateVehicleDialog /> : null}
+        <ERPListingActions>{canAddVehicle ? <VehicleDialog /> : null}</ERPListingActions>
       </div>
 
-      <div className="rounded-xl border-2 border-primary/40 bg-card p-1 shadow-sm">
+      <ERPFilterBar searchSlot={<input
+              placeholder="Search plate, customer, or type..."
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              className="flex-1 bg-transparent font-mono text-sm outline-none placeholder:text-muted-foreground/60"
+            />} filterSlot={<div className="rounded-xl border-2 border-primary/40 bg-card p-1 shadow-sm">
         <div className="flex flex-wrap items-center gap-0 divide-y divide-border sm:divide-x sm:divide-y-0">
           <div className="flex min-w-[180px] items-center px-3 py-2">
             <Select value={customerId} onValueChange={(value) => setCustomerId(value === '__all__' ? '' : value)}>
@@ -513,12 +523,7 @@ export default function VehiclesList() {
 
           <div className="flex min-w-[220px] flex-1 items-center gap-2 px-3 py-2">
             <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <input
-              placeholder="Search plate, customer, or type..."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              className="flex-1 bg-transparent font-mono text-sm outline-none placeholder:text-muted-foreground/60"
-            />
+            <></>
             {search && (
               <button type="button" onClick={() => setSearch('')} className="text-muted-foreground hover:text-foreground">
                 <X className="h-3.5 w-3.5" />
@@ -527,7 +532,7 @@ export default function VehiclesList() {
           </div>
 
           <div className="flex items-center gap-2 px-3 py-2">
-            <ColumnPicker visibleKeys={visibleKeys} onChange={handleColumnsChange} />
+            <></>
             {activeFilterCount > 0 && (
               <Button
                 variant="ghost"
@@ -549,9 +554,7 @@ export default function VehiclesList() {
             )}
           </div>
         </div>
-      </div>
-
-      {canChangeVehicle ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-primary/40 bg-card px-3 py-2 shadow-sm">
+      </div>} toolsSlot={<><ColumnPicker visibleKeys={visibleKeys} onChange={handleColumnsChange} />{canChangeVehicle?<Popover><PopoverTrigger asChild><Button type="button" variant="outline">Bulk actions ({selectedIds.length})</Button></PopoverTrigger><PopoverContent align="end" className="max-h-[70vh] w-[min(32rem,calc(100vw-2rem))] overflow-y-auto"><div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-primary/40 bg-card px-3 py-2 shadow-sm">
         <div className="flex flex-wrap items-center gap-3">
           {search && <Badge variant="secondary" className="gap-1.5 rounded-md px-2 py-1 text-xs">Search: {search}<button type="button" onClick={() => setSearch('')} aria-label="Clear search"><X className="h-3 w-3" /></button></Badge>}
           {customerId && <Badge variant="secondary" className="gap-1.5 rounded-md px-2 py-1 text-xs">Client: {(customersRaw as any[]).find((customer) => String(customer.id) === customerId)?.name ?? customerId}<button type="button" onClick={() => setCustomerId('')} aria-label="Clear client filter"><X className="h-3 w-3" /></button></Badge>}
@@ -597,7 +600,9 @@ export default function VehiclesList() {
             {bulkRunning ? 'Running…' : 'Run'}
           </Button>
         </div>
-      </div> : null}
+      </div></PopoverContent></Popover>:null}</>} />
+
+      {canChangeVehicle ? <></> : null}
 
       <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
         <div className="overflow-x-auto">
@@ -618,18 +623,19 @@ export default function VehiclesList() {
                     {column.label}
                   </TableHead>
                 ))}
+                {canChangeVehicle && <TableHead className="w-24">Actions</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {error ? (
                 <TableRow>
-                  <TableCell colSpan={visibleColumns.length + (canChangeVehicle ? 1 : 0)} className="py-12 text-center text-sm text-destructive">
+                  <TableCell colSpan={visibleColumns.length + (canChangeVehicle ? 2 : 0)} className="py-12 text-center text-sm text-destructive">
                     Could not load fleet records. If activation was just added, run the latest backend migration and reload this page.
                   </TableCell>
                 </TableRow>
               ) : isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={visibleColumns.length + (canChangeVehicle ? 1 : 0)} className="py-12 text-center font-mono text-sm text-muted-foreground animate-pulse">
+                  <TableCell colSpan={visibleColumns.length + (canChangeVehicle ? 2 : 0)} className="py-12 text-center font-mono text-sm text-muted-foreground animate-pulse">
                     Scanning registry...
                   </TableCell>
                 </TableRow>
@@ -650,11 +656,12 @@ export default function VehiclesList() {
                         {column.render(vehicle)}
                       </TableCell>
                     ))}
+                    {canChangeVehicle && <TableCell><VehicleDialog vehicle={vehicle} /></TableCell>}
                   </TableRow>
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={visibleColumns.length + (canChangeVehicle ? 1 : 0)} className="py-16 text-center font-mono text-sm text-muted-foreground">
+                  <TableCell colSpan={visibleColumns.length + (canChangeVehicle ? 2 : 0)} className="py-16 text-center font-mono text-sm text-muted-foreground">
                     No fleet records found.
                   </TableCell>
                 </TableRow>
@@ -668,12 +675,15 @@ export default function VehiclesList() {
   );
 }
 
-function CreateVehicleDialog() {
+function VehicleDialog({ vehicle }: { vehicle?: any }) {
   const { token } = useAuth();
   const [open, setOpen] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [formData, setFormData] = useState({ number_plate: '', customer: '', vehicle_type: '' });
+  const initial = () => ({ number_plate: vehicle?.number_plate ?? '', customer: vehicle?.customer ? String(vehicle.customer) : '', vehicle_type: vehicle?.vehicle_type ? String(vehicle.vehicle_type) : '', is_active: vehicle?.is_active !== false });
+  const [formData, setFormData] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
 
   const { data: customers = [] } = useQuery({
     queryKey: ['vehicle-dialog-customers', token],
@@ -695,37 +705,42 @@ function CreateVehicleDialog() {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    setFormError('');
     try {
-      const res = await fetch('/api/commercial-weighbridge/vehicles/', {
-        method: 'POST',
+      const res = await fetch(vehicle ? `/api/commercial-weighbridge/vehicles/${vehicle.id}/` : '/api/commercial-weighbridge/vehicles/', {
+        method: vehicle ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Token ${token}` },
         body: JSON.stringify({
           number_plate: formData.number_plate.toUpperCase(),
           customer: Number(formData.customer),
           vehicle_type: Number(formData.vehicle_type),
+          ...(vehicle ? { is_active: formData.is_active } : {}),
         }),
       });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(typeof body === 'string' ? body : JSON.stringify(body));
-      toast({ title: 'Vehicle registered' });
-      queryClient.invalidateQueries({ queryKey: ['vehicles-page'] });
+      if (!res.ok) throw await apiErrorFromResponse(res);
+      toast({ title: vehicle ? 'Vehicle updated' : 'Vehicle registered' });
+      await queryClient.invalidateQueries({ predicate: query => typeof query.queryKey[0] === 'string' && (query.queryKey[0].includes('vehicles') || query.queryKey[0].includes('/vehicles/')) });
       setOpen(false);
-      setFormData({ number_plate: '', customer: '', vehicle_type: '' });
     } catch (err: any) {
-      toast({ title: 'Registration failed', description: err?.message, variant: 'destructive' });
+      setFormError(formatApiError(err));
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={value => { if (saving) return; if (value) { setFormData(initial()); setFormError(''); } setOpen(value); }}>
       <DialogTrigger asChild>
-        <Button className="gap-2 font-bold uppercase tracking-wide"><Plus className="h-4 w-4" /> Register Asset</Button>
+        {vehicle ? <Button size="sm" variant="outline" className="gap-1.5" aria-label={`Edit vehicle ${vehicle.number_plate}`}><Pencil className="h-3.5 w-3.5" /> Edit</Button> : <Button className="gap-2 font-bold uppercase tracking-wide"><Plus className="h-4 w-4" /> Register Asset</Button>}
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] rounded-xl border-2 border-primary/30 p-5 sm:max-w-[440px] sm:p-6">
         <DialogHeader className="border-b pb-4">
-          <DialogTitle className="text-base font-bold uppercase tracking-[0.14em]">New Fleet Asset</DialogTitle>
+          <DialogTitle className="text-base font-bold uppercase tracking-[0.14em]">{vehicle ? `Edit vehicle ${vehicle.number_plate}` : 'New Fleet Asset'}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-5 pt-1">
+          {formError && <p role="alert" className="rounded-md border border-destructive/30 p-3 text-sm text-destructive">{formError}</p>}
           <div className="grid gap-5">
             <div className="space-y-2">
               <label className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Registration Plate</label>
@@ -760,8 +775,9 @@ function CreateVehicleDialog() {
               </Select>
             </div>
           </div>
-          <Button type="submit" className="h-11 w-full font-bold uppercase tracking-[0.12em]" disabled={!formData.customer || !formData.vehicle_type}>
-            Commit Registration
+          {vehicle && <label className="flex items-center gap-2 text-sm"><Checkbox checked={formData.is_active} onCheckedChange={checked => setFormData(current => ({ ...current, is_active: checked === true }))} /> Active vehicle</label>}
+          <Button type="submit" className="h-11 w-full font-bold uppercase tracking-[0.12em]" disabled={saving || !formData.number_plate.trim() || !formData.customer || !formData.vehicle_type}>
+            {saving ? 'Saving...' : vehicle ? 'Save vehicle' : 'Commit Registration'}
           </Button>
         </form>
       </DialogContent>

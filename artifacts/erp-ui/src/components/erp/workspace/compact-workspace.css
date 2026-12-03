@@ -1,0 +1,664 @@
+/* Shared enterprise workspace geometry; full-size forms keep their own scroll. */
+.compact-enterprise-shell {
+  --workspace-row-height: 32px;
+  --workspace-cell-y: 4px;
+  --workspace-cell-font-size: 12px;
+  font-size: 13px;
+}
+.compact-enterprise-shell[data-erp-density="standard"] {
+  --workspace-row-height: 40px;
+  --workspace-cell-y: 8px;
+  --workspace-cell-font-size: 13px;
+}
+.compact-enterprise-shell[data-erp-density="comfortable"] {
+  --workspace-row-height: 48px;
+  --workspace-cell-y: 12px;
+  --workspace-cell-font-size: 14px;
+}
+.compact-enterprise-shell [data-workspace-scroll] {
+  padding: 8px;
+  overscroll-behavior: contain;
+}
+.compact-enterprise-shell .erp-page-title > h1 {
+  font-size: 18px;
+  line-height: 28px;
+  margin-block: 0;
+}
+.compact-enterprise-shell > main > header {
+  height: 40px;
+  padding-inline: 12px;
+}
+.compact-enterprise-shell[data-workspace-full="true"] > aside,
+.compact-enterprise-shell[data-workspace-full="true"] > main > header {
+  display: none;
+}
+.compact-enterprise-shell [data-workspace-window-tabs] {
+  padding: 3px 8px 0;
+  min-height: 32px;
+}
+.compact-enterprise-shell [data-workspace-window-tabs] [role="tab"] {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.compact-enterprise-shell .compact-workspace-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: nowrap;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  margin: 0;
+  border-bottom: 1px solid hsl(var(--border));
+  overflow: visible;
+  flex: none;
+}
+.compact-enterprise-shell .compact-workspace-heading .erp-page-title {
+  min-width: 0;
+  flex: none;
+  gap: 6px;
+}
+.compact-enterprise-shell .compact-workspace-heading h1 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 600;
+  white-space: nowrap;
+  letter-spacing: -0.02em;
+  color: hsl(var(--foreground));
+}
+.workspace-tool-separator {
+  width: 1px;
+  height: 18px;
+  background: hsl(var(--border));
+  flex: none;
+  margin: 0 3px;
+}
+.compact-heading-actions {
+  margin-left: auto;
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+.compact-heading-actions button {
+  height: 28px;
+  font-size: 12px;
+}
+.compact-workspace-tabs {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  height: 36px;
+}
+.compact-workspace-tabs [role="tablist"] {
+  display: flex;
+  align-items: stretch;
+  height: 36px;
+  min-width: 0;
+  gap: 0;
+}
+.compact-workspace-tabs [role="tab"],
+.compact-tabs-measure > span {
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.compact-workspace-tabs [role="tab"] {
+  border-bottom: 2px solid transparent;
+  color: hsl(var(--muted-foreground));
+  background: transparent;
+}
+.compact-workspace-tabs [role="tab"][aria-selected="true"] {
+  border-bottom-color: hsl(var(--primary));
+  color: hsl(var(--primary));
+  font-weight: 500;
+}
+.compact-workspace-tabs [role="tab"]:focus-visible,
+.workspace-icon-button:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: -2px;
+}
+.compact-tabs-measure {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  display: flex;
+  width: max-content;
+  height: 0;
+  overflow: hidden;
+}
+.compact-enterprise-shell .compact-workspace-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-height: 42px;
+  padding: 4px 0;
+  border-bottom: 1px solid hsl(var(--border));
+  margin: 0;
+  background: hsl(var(--card));
+}
+.compact-workspace-capture,
+.compact-workspace-utilities {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.compact-workspace-utilities {
+  margin-left: auto;
+}
+.compact-enterprise-shell .workspace-icon-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  min-height: 30px;
+  width: 30px;
+  min-width: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  box-shadow: none;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+}
+.compact-enterprise-shell .workspace-icon-button:hover {
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+}
+.workspace-icon-button svg {
+  width: 15px;
+  height: 15px;
+}
+.compact-workspace-capture .workspace-icon-button {
+  color: hsl(var(--primary));
+}
+.compact-workspace-search {
+  flex: 0 1 250px;
+  min-width: 150px;
+  max-width: 280px;
+  margin: 0 5px;
+}
+.compact-workspace-search input {
+  height: 30px;
+  min-height: 30px;
+  width: 100%;
+  font-size: 13px;
+  border-radius: 4px;
+  padding-block: 2px;
+}
+.compact-workspace-search .relative > svg {
+  top: 8px;
+  width: 14px;
+  height: 14px;
+}
+.compact-enterprise-shell .records-repository {
+  max-width: none;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background: hsl(var(--card));
+  font-family: inherit;
+}
+.compact-enterprise-shell .erp-workspace:has(> .records-workspace) {
+  height: 100%;
+  min-height: 0;
+}
+.compact-enterprise-shell .records-workspace {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 0;
+}
+.compact-enterprise-shell .records-workspace > .compact-workspace-page {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+.compact-enterprise-shell
+  .records-workspace
+  > .compact-workspace-page
+  > :not([hidden]) {
+  margin-block: 0;
+}
+.compact-enterprise-shell .records-repository-workbench {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  margin: 0 !important;
+  overflow: hidden;
+}
+.compact-enterprise-shell .records-repository-grid {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.compact-enterprise-shell .records-repository-grid > .min-w-0 {
+  display: flex;
+  min-height: 0;
+}
+.compact-enterprise-shell .records-repository-results {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.compact-enterprise-shell .records-repository-results > div:first-child {
+  height: 28px;
+  min-height: 28px;
+  padding: 2px 8px;
+  flex: none;
+}
+.compact-enterprise-shell .records-repository-path {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.compact-enterprise-shell .records-repository .erp-data-table {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+.compact-enterprise-shell .records-repository .erp-table-frame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.compact-enterprise-shell .records-repository .erp-data-table .erp-table-frame > .relative {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.compact-enterprise-shell .records-repository thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: hsl(var(--muted));
+}
+.compact-enterprise-shell .records-repository th {
+  height: 30px;
+  padding: 0 8px;
+  font-size: 12px;
+  background: hsl(var(--muted));
+}
+.compact-enterprise-shell .records-repository th button {
+  min-height: 30px;
+  font-size: 12px;
+}
+.compact-enterprise-shell .records-repository th [role="checkbox"] {
+  min-height: 17px;
+}
+.compact-enterprise-shell .records-repository td {
+  height: var(--workspace-row-height);
+  padding: var(--workspace-cell-y) 8px !important;
+  font-size: var(--workspace-cell-font-size);
+}
+.compact-enterprise-shell .records-repository td button:not([role="checkbox"]) {
+  height: 24px;
+  min-height: 24px;
+  width: auto;
+  padding: 0 6px;
+}
+.compact-enterprise-shell .records-repository td:first-child {
+  width: 30px;
+  padding-inline: 8px !important;
+}
+.compact-enterprise-shell .records-repository-file {
+  min-width: 150px;
+  gap: 8px;
+}
+.compact-enterprise-shell .records-repository-file > div {
+  min-width: 0;
+  max-width: 440px;
+}
+.compact-enterprise-shell .records-repository-file a {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--workspace-cell-font-size);
+  line-height: 20px;
+}
+.compact-enterprise-shell .records-repository-file p {
+  display: none;
+}
+.compact-enterprise-shell .records-repository-file-icon {
+  width: 13px;
+  height: 16px;
+  border-width: 1px;
+  border-radius: 2px;
+}
+.compact-enterprise-shell .records-repository-status {
+  min-width: 0;
+  padding: 1px 6px;
+  font-size: 11px;
+  line-height: 18px;
+}
+.compact-enterprise-shell .records-repository-reference,
+.compact-enterprise-shell .records-repository time {
+  font-size: 12px;
+}
+.compact-enterprise-shell .records-repository [data-erp-pagination] {
+  flex: none;
+  min-height: 38px;
+  padding: 3px 8px;
+  gap: 8px;
+  border-top: 1px solid hsl(var(--border));
+}
+.compact-enterprise-shell .records-repository [data-erp-pagination] button,
+.compact-enterprise-shell
+  .records-repository
+  [data-erp-pagination]
+  [role="combobox"] {
+  height: 28px;
+  min-height: 28px;
+}
+.compact-enterprise-shell .records-repository .records-file-plan {
+  min-height: 0;
+  max-height: none;
+  padding: 0 4px;
+  border-right: 1px solid hsl(var(--border));
+  background: hsl(var(--muted) / 0.25);
+}
+.compact-enterprise-shell
+  .records-repository
+  .records-file-plan
+  > div:first-child {
+  padding: 4px 6px;
+}
+.compact-enterprise-shell .records-repository .records-file-plan h2 {
+  font-size: 13px;
+}
+.compact-enterprise-shell .records-repository .records-file-plan input {
+  height: 28px;
+  font-size: 12px;
+}
+.compact-enterprise-shell
+  .records-repository
+  .records-file-plan
+  > div:nth-child(2)
+  > button {
+  height: 28px;
+  min-height: 28px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.compact-enterprise-shell
+  .records-repository
+  .records-file-plan
+  [role="treeitem"] {
+  font-size: 12px;
+}
+.compact-enterprise-shell
+  .records-repository
+  .records-file-plan
+  [role="treeitem"]
+  > button {
+  padding-block: 2px;
+}
+.compact-enterprise-shell .records-repository .records-file-plan [role="tree"] {
+  min-height: 0;
+  flex: 1;
+}
+.compact-enterprise-shell .records-repository .records-file-plan-pagination {
+  padding: 4px;
+  font-size: 11px;
+}
+.compact-enterprise-shell
+  .records-repository
+  .records-file-plan-pagination
+  [role="combobox"] {
+  height: 25px;
+  min-height: 25px;
+  font-size: 11px;
+}
+.compact-enterprise-shell
+  .records-repository
+  .records-file-plan-pagination
+  button {
+  height: 26px;
+  min-height: 26px;
+}
+.compact-enterprise-shell
+  .records-config
+  .records-file-plan
+  [role="status"]:empty {
+  display: none;
+}
+.records-active-filters:empty {
+  display: none;
+}
+.compact-enterprise-shell .records-config {
+  overflow-y: auto;
+}
+.compact-enterprise-shell .records-config-tree-layout {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.compact-enterprise-shell .records-config-tree-layout .records-file-plan {
+  min-height: 0;
+  max-height: none;
+  border: 0;
+  border-right: 1px solid hsl(var(--border));
+  border-radius: 0;
+}
+.compact-enterprise-shell .records-config-tree-summary {
+  overflow-y: auto;
+  border: 0;
+  padding: 8px 12px;
+}
+.compact-enterprise-shell .records-home {
+  padding: 0;
+  max-width: none;
+  border-radius: 0;
+  background: hsl(var(--card));
+}
+.compact-enterprise-shell .records-home .compact-workspace-heading h1 {
+  font-size: 19px;
+}
+.compact-enterprise-shell .records-home-metrics {
+  margin-top: 8px;
+  gap: 8px;
+}
+.compact-enterprise-shell .records-home-metric {
+  padding: 10px 12px;
+  min-height: 74px;
+}
+.compact-enterprise-shell .records-home-metric strong {
+  font-size: 24px;
+}
+.compact-enterprise-shell .records-home-columns {
+  gap: 12px;
+  margin-top: 12px;
+}
+.compact-enterprise-shell .records-home-panel {
+  padding: 12px;
+}
+.compact-enterprise-shell .records-home h2 {
+  font-size: 16px;
+}
+.compact-enterprise-shell .organization-settings-content {
+  padding: 8px 0;
+  border: 0;
+  box-shadow: none;
+}
+.compact-enterprise-shell
+  .organization-settings-content
+  [aria-label="Organization settings overview"] {
+  gap: 12px;
+}
+.compact-enterprise-shell .compact-approvals {
+  padding: 0;
+  max-width: none;
+}
+.compact-enterprise-shell .erp-table-toolbar {
+  min-height: 42px;
+  padding: 4px 0;
+  border-radius: 0;
+}
+.compact-enterprise-shell .erp-table-toolbar .erp-toolbar-search {
+  width: 250px;
+  max-width: 280px;
+  flex: 0 1 250px;
+}
+.compact-enterprise-shell .erp-table-frame td {
+  padding-block: var(--workspace-cell-y);
+  height: var(--workspace-row-height);
+  font-size: var(--workspace-cell-font-size);
+}
+
+/* Legacy registry first-column padding must not enlarge the entire table header. */
+.compact-enterprise-shell .records-registry th:first-child {
+  padding: 0 8px !important;
+}
+.compact-enterprise-shell .records-registry td:first-child {
+  padding: var(--workspace-cell-y) 8px !important;
+}
+.compact-enterprise-shell .records-registry-status-filter {
+  height: 30px;
+  min-height: 30px;
+  min-width: 116px;
+  padding-inline: 8px;
+  font-size: 12px;
+}
+.compact-enterprise-shell .records-registry-subject a {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--workspace-cell-font-size);
+}
+.compact-enterprise-shell .records-registry-assignee {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 240px;
+  white-space: nowrap;
+}
+.compact-enterprise-shell .records-registry-assignee > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.compact-enterprise-shell .records-registry .records-repository-search {
+  flex: 0 1 250px;
+  min-width: 150px;
+  max-width: 280px;
+}
+@media (max-width: 1023px) {
+  .compact-enterprise-shell .records-repository-grid {
+    flex-direction: row;
+  }
+  .compact-enterprise-shell .records-repository .records-file-plan {
+    width: 220px;
+    flex: 0 0 220px;
+  }
+}
+@media (max-width: 640px) {
+  .compact-enterprise-shell .compact-workspace-heading {
+    gap: 5px;
+  }
+  .compact-enterprise-shell .compact-workspace-heading h1 {
+    font-size: 18px;
+  }
+  .compact-workspace-search {
+    flex: 1 1 170px;
+  }
+  .compact-enterprise-shell .records-repository-grid {
+    flex-direction: column;
+  }
+  .compact-enterprise-shell .records-repository-grid > .records-file-plan {
+    width: 100%;
+    flex: 0 0 180px;
+  }
+  .compact-enterprise-shell .records-config-tree-layout {
+    flex-direction: column;
+    overflow: auto;
+  }
+  .compact-enterprise-shell .records-config-tree-layout .records-file-plan {
+    width: 100%;
+    min-height: 240px;
+    flex: 0 0 240px;
+  }
+  .compact-heading-actions {
+    max-width: 110px;
+    overflow: hidden;
+  }
+}
+
+.compact-enterprise-shell .records-repository th {
+  padding-block: 0 !important;
+}
+.compact-enterprise-shell .records-governance td button {
+  width: auto;
+  padding-inline: 6px;
+}
+.compact-enterprise-shell .records-registry-subject {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.compact-enterprise-shell .records-file-plan-pagination button {
+  padding: 0;
+}
+.compact-enterprise-shell .records-config-tree-summary h2 {
+  font-size: 16px;
+}
+
+.compact-enterprise-shell .erp-table-toolbar {
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  border: 0;
+  border-bottom: 1px solid hsl(var(--border));
+}
+.compact-enterprise-shell .erp-table-toolbar .erp-toolbar-actions {
+  gap: 2px;
+}
+
+.compact-enterprise-shell .records-file-plan [aria-label="Resize file plan"] {
+  z-index: 5;
+  right: -4px;
+  width: 8px;
+}
+
+@media(max-width:640px) {
+ .compact-enterprise-shell .records-repository-grid > .records-file-plan { flex-basis:220px; }
+ .compact-enterprise-shell .records-repository .records-file-plan-pagination { display:flex; align-items:center; gap:6px; }
+ .compact-enterprise-shell .records-file-plan-pagination > div:first-child { flex:1; }
+ .compact-enterprise-shell .records-file-plan-pagination > div:last-child { margin-top:0; gap:4px; }
+ .compact-enterprise-shell .records-file-plan-pagination [role="combobox"] { width:80px; min-width:80px; }
+ .compact-enterprise-shell .records-file-plan-pagination [role="status"] { font-size:10px; }
+}
+
+.compact-enterprise-shell .records-repository td button[aria-label^="More actions"] { width:24px; padding:0; }
+
+.compact-enterprise-shell .organization-settings-tool > .space-y-5,
+.compact-enterprise-shell .organization-settings-tool > .space-y-6 { gap:8px; }
+.compact-enterprise-shell [aria-label="Audit log controls"] select { height:30px; font-size:13px; }
+
+.compact-enterprise-shell .organization-settings-tool > div { display:flex; flex-direction:column; gap:8px; }
+.compact-enterprise-shell .organization-settings-tool > div > :not([hidden]) { margin-block:0; }
+
+.compact-enterprise-shell .organization-settings-tool > div > button { align-self:flex-start; }

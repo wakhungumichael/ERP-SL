@@ -1,3 +1,4 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useQuery } from '@tanstack/react-query';
 import { Wallet, ShieldCheck, AlertTriangle, ReceiptText } from 'lucide-react';
@@ -44,7 +45,7 @@ export default function BudgetingOverview() {
     <div className="space-y-6 p-6">
       <div className="flex items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Budget Overview</h1>
+          <ERPPageTitle className="text-3xl font-semibold tracking-tight">Budget Overview</ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Watch allocated funds, commitments, obligations, and budget control activity across the tenant.
           </p>

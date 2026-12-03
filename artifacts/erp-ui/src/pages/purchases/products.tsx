@@ -1,3 +1,4 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -54,7 +55,7 @@ export default function PurchaseProductsPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold">Products &amp; Services</h1>
+          <ERPPageTitle className="text-2xl font-semibold">Products &amp; Services</ERPPageTitle>
           <p className="text-sm text-muted-foreground mt-0.5">
             This catalog is shared with Sales. Manage it under{' '}
             <span className="font-medium">Sales → Products &amp; Services</span>.

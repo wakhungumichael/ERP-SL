@@ -1,3 +1,5 @@
+import {ERPExistingPagination} from '@/components/erp/listing/listing-scope';
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'wouter';
@@ -313,7 +315,7 @@ export default function Transactions() {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b pb-5">
         <div>
           <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.18em] text-primary">Finance / General Ledger</p>
-          <h1 className="text-2xl font-bold tracking-tight">Journal Entries</h1>
+          <ERPPageTitle className="text-2xl font-bold tracking-tight">Journal Entries</ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Create, review, and post balanced entries that flow into the general ledger.
           </p>
@@ -505,10 +507,10 @@ export default function Transactions() {
             </Table>
           )}
         </CardContent>
-        {totalCount > 0 && <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-xs text-muted-foreground">
+        {totalCount > 0 && <ERPExistingPagination><div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-xs text-muted-foreground">
           <span>Showing {pageStart}-{pageEnd} of {totalCount} entries</span>
           <div className="flex items-center gap-2"><Select value={String(pageSize)} onValueChange={(value) => setPageSize(Number(value))}><SelectTrigger className="h-8 w-32 text-xs" aria-label="Records per page"><SelectValue /></SelectTrigger><SelectContent>{[10, 25, 50, 100].map((size) => <SelectItem key={size} value={String(size)}>{size} records</SelectItem>)}</SelectContent></Select><Button variant="outline" size="icon" className="h-8 w-8" disabled={page === 1} onClick={() => setPage(page - 1)}><ChevronLeft className="h-4 w-4" /></Button><span className="min-w-16 text-center">{page} / {totalPages}</span><Button variant="outline" size="icon" className="h-8 w-8" disabled={page === totalPages} onClick={() => setPage(page + 1)}><ChevronRight className="h-4 w-4" /></Button></div>
-        </div>}
+        </div></ERPExistingPagination>}
       </Card>
 
       <Card className="h-fit xl:sticky xl:top-4">

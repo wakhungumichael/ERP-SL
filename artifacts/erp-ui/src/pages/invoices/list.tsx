@@ -1,3 +1,6 @@
+import {ERPListingActions} from '@/components/erp/listing/listing-scope';
+import {ERPExistingPagination} from '@/components/erp/listing/listing-scope';
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useState, useCallback } from 'react';
 import { Link, useLocation } from 'wouter';
@@ -476,7 +479,7 @@ function DebtTab({ token }: { token: string | null }) {
             <span className="text-muted-foreground">
               Showing {Math.min((page - 1) * pageSize + 1, filteredRows.length)}-{Math.min(page * pageSize, filteredRows.length)} of {filteredRows.length}
             </span>
-            <div className="flex items-center gap-2">
+            <ERPExistingPagination><div className="flex items-center gap-2">
               <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
                 <ChevronLeft className="h-4 w-4 mr-1" /> Previous
               </Button>
@@ -484,7 +487,7 @@ function DebtTab({ token }: { token: string | null }) {
               <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
                 Next <ChevronRight className="h-4 w-4 ml-1" />
               </Button>
-            </div>
+            </div></ERPExistingPagination>
           </div>
         )}
       </CardContent>
@@ -582,12 +585,12 @@ export default function InvoicesList() {
       {/* Header */}
       <div className="flex flex-col gap-4 border-b pb-4 xl:flex-row xl:items-start xl:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <ERPPageTitle className="text-2xl font-bold tracking-tight flex items-center gap-2">
             <FileText className="h-6 w-6 text-primary" /> Invoices
-          </h1>
+          </ERPPageTitle>
           <p className="text-sm text-muted-foreground mt-0.5">Create invoices, track payment status, and follow customer balances.</p>
         </div>
-        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+        <ERPListingActions><div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
           <Button
             size="sm"
             variant="outline"
@@ -613,7 +616,7 @@ export default function InvoicesList() {
           >
             <Plus className="h-3.5 w-3.5" /> New Invoice
           </Button>
-        </div>
+        </div></ERPListingActions>
       </div>
 
       {/* Stat cards */}
@@ -778,7 +781,7 @@ export default function InvoicesList() {
               <span className="text-muted-foreground">
                 Showing {Math.min((page - 1) * pageSize + 1, totalCount)}-{Math.min(page * pageSize, totalCount)} of {totalCount} invoices
               </span>
-              <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end [&_button]:min-h-11 sm:[&_button]:min-h-9">
+              <ERPExistingPagination><div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end [&_button]:min-h-11 sm:[&_button]:min-h-9">
                 <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
                   <ChevronLeft className="h-4 w-4 mr-1" /> Previous
                 </Button>
@@ -786,7 +789,7 @@ export default function InvoicesList() {
                 <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
                   Next <ChevronRight className="h-4 w-4 ml-1" />
                 </Button>
-              </div>
+              </div></ERPExistingPagination>
             </div>
           )}
         </>

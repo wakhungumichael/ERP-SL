@@ -1,3 +1,4 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -734,7 +735,7 @@ export default function StatementsPage() {
     <div className="min-w-0 space-y-6 p-4 sm:p-6">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold">Customer Statements</h1>
+          <ERPPageTitle className="text-2xl font-semibold">Customer Statements</ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Review customer balances, outstanding invoices, payments, and statement exports in one place.
           </p>

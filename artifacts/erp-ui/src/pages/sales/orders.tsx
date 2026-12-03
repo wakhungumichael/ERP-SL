@@ -1,3 +1,5 @@
+import {ERPExistingPagination} from '@/components/erp/listing/listing-scope';
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -133,7 +135,7 @@ export default function SalesOrdersPage() {
     <div className="space-y-6 p-6">
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold">Sales Orders</h1>
+          <ERPPageTitle className="text-2xl font-semibold">Sales Orders</ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Track confirmed customer orders, monitor fulfillment, and create invoices at the right time.
           </p>
@@ -277,7 +279,7 @@ export default function SalesOrdersPage() {
         </div>
       )}
 
-      <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+      <ERPExistingPagination><div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="text-sm text-muted-foreground">
           Showing page {data?.page ?? 1} of {totalPages} with {totalCount} orders
           {isFetching && !isLoading ? ' • refreshing…' : ''}
@@ -290,7 +292,7 @@ export default function SalesOrdersPage() {
             Next
           </Button>
         </div>
-      </div>
+      </div></ERPExistingPagination>
       <NewSalesOrderDialog open={createOpen} onOpenChange={setCreateOpen} token={token} onSaved={() => { setCreateOpen(false); void refetch(); }} />
     </div>
   );

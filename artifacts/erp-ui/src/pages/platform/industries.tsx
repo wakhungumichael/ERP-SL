@@ -1,3 +1,4 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useState } from 'react';
 import { useAuth } from '@/context/use-auth';
@@ -133,7 +134,7 @@ export default function Industries() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Industries</h1>
+          <ERPPageTitle className="text-2xl font-bold tracking-tight">Industries</ERPPageTitle>
           <p className="mt-0.5 text-xs text-muted-foreground">
             SaaS master data for industry-specific modules, plans, and onboarding alignment.
           </p>

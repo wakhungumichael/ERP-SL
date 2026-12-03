@@ -1,3 +1,4 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useState } from "react";
 import { Bell, Check, Clock3, Eye, ExternalLink, Paperclip, RotateCcw, X } from "lucide-react";
@@ -234,9 +235,9 @@ export default function WorkflowApprovals() {
           <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-primary">
             <Bell className="h-4 w-4" /> Workflow runtime
           </div>
-          <h1 className="text-3xl font-semibold tracking-tight">
+          <ERPPageTitle className="text-3xl font-semibold tracking-tight">
             Workflow Requests
-          </h1>
+          </ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Review records assigned to your currently selected workflow role.
             Source-module list filters do not restrict this approval queue.

@@ -1,3 +1,4 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { downloadDocumentPdf } from '@/lib/document-download';
 import { useEffect, useState } from 'react';
@@ -260,7 +261,7 @@ export default function InvoiceDetail({ id }: { id: string }) {
           </Button>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="break-all text-xl font-bold tracking-tight font-mono sm:text-2xl">{inv.invoice_number}</h1>
+              <ERPPageTitle className="break-all text-xl font-bold tracking-tight font-mono sm:text-2xl">{inv.invoice_number}</ERPPageTitle>
               <StatusBadge s={displayStatus} />
               <SourceBadge module={inv.source_module} />
               {isOverdue && (

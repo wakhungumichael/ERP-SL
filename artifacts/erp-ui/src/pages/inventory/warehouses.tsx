@@ -1,3 +1,4 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useMemo } from 'react';
 import { Link } from 'wouter';
@@ -62,7 +63,7 @@ export default function InventoryWarehousesPage() {
     <div className="space-y-6 p-6">
       <div className="flex flex-col gap-3 border-b pb-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Warehouses</h1>
+          <ERPPageTitle className="text-3xl font-bold tracking-tight">Warehouses</ERPPageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Review warehouse stock, movements, reservations, and operating roles from one page.
           </p>

@@ -1,3 +1,4 @@
+import {ERPPageTitle} from '@/components/erp/workspace/page-title';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '@/context/use-auth';
@@ -194,10 +195,10 @@ export default function LiveWeight() {
       {/* Header */}
       <div className="flex items-start justify-between border-b pb-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <ERPPageTitle className="text-2xl font-bold tracking-tight flex items-center gap-2">
             <Radio className="h-6 w-6 text-primary" />
             Live Weight Monitor
-          </h1>
+          </ERPPageTitle>
         </div>
         <div className="flex items-center gap-2">
           {/* Connection badge */}
