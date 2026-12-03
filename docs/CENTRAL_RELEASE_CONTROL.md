@@ -8,7 +8,7 @@ flowchart LR
   Builder --> Authority[Deployed SL ERP licence and release authority]
   Authority --> EDRMS[Licensed EDRMS clients pull matching releases]
   Authority --> Metrix[Onboarded Metrix clients pull matching releases]
-  EDRMS --> Approval[Client admin approval and operator installation]
+  EDRMS --> Approval[Client admin approval and local installer]
   Metrix --> Approval
 ```
 
@@ -16,7 +16,9 @@ flowchart LR
 
 Products and Distribution controls definitions, verified builds, publication/withdrawal, annual licence issuance, renewal policy and revocation. The annual licence listing also shows the installation's last reported version and successful update-check time once its client has the reporting code. A stale check is not proof that a server is down: an expired licence, disconnected network or stopped scheduler can also cause it. Manual/offline clients do not provide continuous reporting.
 
-Client administrators review release notes and approve a verified download. The operator installs during the approved maintenance window. The current application does not execute remote Docker commands, schedule host installations or provide blue/green cutover. Publication currently offers a release to all compatible licensed installations of that product; per-client rollout rings are not implemented. Test a candidate privately in QA before publishing it to the remaining installations.
+Client administrators open **Organization Settings → Governance and maintenance → System updates**, review the release notes and choose **Approve and install update**. A separately provisioned local Linux Docker agent verifies the signed approval and archive, retains rollback images, builds while the current version runs, drains editors/jobs, makes a cold backup, applies migrations and verifies health. It gates new writes during maintenance and resumes background workers after verification. See [the update operator guide](PRODUCT_UPDATES.md) for setup and recovery limits. The SaaS authority publishes releases; it does not reach into a client host to run Docker. Neither the SaaS API nor the client web process has a Docker socket. Download/operator installation remains available for unsupported or offline hosts.
+
+Publication currently offers a release to all compatible licensed installations of that product; per-client rollout rings are not implemented. Test a candidate privately in QA before publishing it to the remaining installations. Installation remains a client-admin decision.
 
 The SaaS authority itself follows its normal production deployment process. Applying one customer's standalone package does not update the authority. Hosted tenant subscriptions/module access and standalone installation certificates remain separate controls.
 
