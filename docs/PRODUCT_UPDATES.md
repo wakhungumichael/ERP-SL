@@ -60,6 +60,24 @@ Do not regenerate the deployment UUID or `SECRET_KEY`, replace the private `.env
 
 ## 4. Build while the current installation is running
 
+Before building, retain each running application image under a unique local rollback tag. Do this while Docker can still resolve the current image references. Some Docker containerd installations remove an old untagged image index when a build replaces its usual tag, even while its container keeps running. Do not rely on the running container alone to keep that image discoverable. From the CURRENT release directory on Linux, with the existing project name:
+
+```bash
+(
+set -eu
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+for service in backend worker beat frontend; do
+  container=$(docker compose --project-name ksb-edrms --env-file .env -f deployment/products/compose.yml ps -q "$service")
+  test -n "$container"
+  image=$(docker inspect --format '{{.Image}}' "$container")
+  docker image tag "$image" "sl-product-retained-$service:$stamp"
+done
+echo 'All four runtime images retained.'
+)
+```
+
+Verify all four tags exist before building. Stop preparation if any lookup or tag fails. Keep these tags until the upgrade and rollback window are complete. A build or image prune must not remove the only rollback copy. If the old index is already unavailable, an operator must recover and verify the exact runtime platform manifests before proceeding. The maintained backup helper accepts `--retained-images <operator-proof.json>` for that case; it requires current container IDs and exact platform-manifest matches, and refuses stale or different images before stopping applications. Obtain the reviewed operator helper for older packages; immutable release ZIPs are unchanged.
+
 After staging the NEW source directory, validate its private configuration and build the application images before starting maintenance. Use the same Compose project name. With enough spare CPU, RAM and disk, these commands leave the running containers and their volumes in place:
 
 ```text

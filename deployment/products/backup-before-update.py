@@ -7,6 +7,7 @@ import argparse
 import csv
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -18,6 +19,7 @@ def main():
     parser.add_argument("--current", required=True)
     parser.add_argument("--project-name", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--retained-images", help="Operator JSON binding retained image tags to the current containers and exact platform manifests.")
     args = parser.parse_args()
     current, output = Path(args.current).resolve(), Path(args.output).absolute()
     if output.exists() or output.is_relative_to(current) or output.resolve().is_relative_to(current):
@@ -35,6 +37,28 @@ def main():
         for service in ["db", "backend", "frontend", "worker", "beat"]}
     if any(not value or len(value.splitlines()) != 1 for value in containers.values()):
         raise ValueError("Existing service containers were not found. Check the Compose project name.")
+    retained = json.loads(Path(args.retained_images).read_text()) if args.retained_images else None
+    verified_images = {}
+    for service in ["backend", "frontend", "worker", "beat"]:
+        runtime = json.loads(subprocess.check_output(["docker", "inspect", containers[service]], text=True))[0]
+        if retained is None:
+            verified_images[service] = runtime["Image"]
+            continue
+        reference = retained[service]
+        image = reference["image"]
+        if not re.fullmatch(r"[a-z0-9][a-z0-9._/:@-]+", image) or reference["container_id"] != runtime["Id"]:
+            raise ValueError("Retained image does not belong to the current runtime container.")
+        descriptor = runtime.get("ImageManifestDescriptor") or {}
+        platform = descriptor.get("platform") or {}
+        if not platform.get("os") or not platform.get("architecture") or not descriptor.get("digest"):
+            raise ValueError("Runtime platform identity is unavailable; no retained image was accepted.")
+        platform_name = platform["os"] + "/" + platform["architecture"]
+        if platform.get("variant"):
+            platform_name += "/" + platform["variant"]
+        inspected = json.loads(subprocess.check_output(["docker", "image", "inspect", "--platform", platform_name, image], text=True))[0]
+        if reference["manifest_digest"] != descriptor["digest"] or (inspected.get("Descriptor") or {}).get("digest") != descriptor["digest"]:
+            raise ValueError("Retained image differs from the current runtime platform manifest.")
+        verified_images[service] = image
     output.mkdir(parents=True, mode=0o700)
     if os.name == "nt":
         identity = next(csv.reader([subprocess.check_output(["whoami", "/user", "/fo", "csv", "/nh"], text=True).strip()]))[1]
@@ -46,7 +70,7 @@ def main():
     images = {}
     label = uuid.uuid4().hex[:12]
     for service in ["backend", "frontend", "worker", "beat"]:
-        image = subprocess.check_output(["docker", "inspect", "--format", "{{.Image}}", containers[service]], text=True).strip()
+        image = verified_images[service]
         tag = f"sl-product-rollback-{service}:{label}"
         subprocess.run(["docker", "image", "tag", image, tag], check=True)
         images[service] = tag
