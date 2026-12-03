@@ -85,6 +85,17 @@ class TenantAdmin(AuditAdminMixin, admin.ModelAdmin):
     search_fields = ("name", "code", "primary_domain", "subdomain", "contact_email")
     inlines = [TenantModuleActivationInline]
 
+    def has_add_permission(self, request):
+        from SL_ERP.product import is_standalone_product
+        return not is_standalone_product() and super().has_add_permission(request)
+
+    def save_model(self, request, obj, form, change):
+        from django.core.exceptions import PermissionDenied
+        from SL_ERP.product import is_standalone_product
+        if not change and is_standalone_product():
+            raise PermissionDenied('Standalone installations cannot create another organization.')
+        super().save_model(request, obj, form, change)
+
 
 @admin.register(PlatformBrandingSettings)
 class PlatformBrandingSettingsAdmin(AuditAdminMixin, admin.ModelAdmin):
