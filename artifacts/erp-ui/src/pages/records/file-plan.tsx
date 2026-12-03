@@ -14,6 +14,7 @@ import {
   Folder,
   PanelLeftClose,
 } from "lucide-react";
+import { useWorkspaceDisplay } from "@/components/erp/workspace/compact-workspace";
 import { useAuth } from "@/context/use-auth";
 import { useWorkspaceTab } from "@/context/workspace-context";
 import { Button } from "@/components/ui/button";
@@ -181,7 +182,8 @@ function Explorer({
         push(String(row.node.id), row.level + 1, row.path);
     }
   }
-  const rowHeight = 36;
+  const { density } = useWorkspaceDisplay();
+  const rowHeight = density === "compact" ? 28 : density === "standard" ? 36 : 44;
   const start = Math.max(0, Math.floor(scroll / rowHeight) - 3);
   const visible = rows.slice(start, start + Math.ceil(viewportHeight / rowHeight) + 6);
   const toggle = (node: Node) =>
@@ -318,6 +320,7 @@ function Explorer({
               className={`absolute left-0 right-0 flex h-9 min-w-0 items-center gap-1 px-2 text-sm ${selected === String(row.node?.id) ? "bg-primary/10 font-medium text-primary" : "hover:bg-muted"} ${active === start + index ? "ring-inset focus-within:ring-1" : ""}`}
               style={{
                 top: (start + index) * rowHeight,
+                height: rowHeight,
                 paddingLeft: 8 + Math.min(row.level - 1, 6) * 12,
               }}
               onClick={() => setActive(start + index)}

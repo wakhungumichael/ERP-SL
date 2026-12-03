@@ -1,3 +1,6 @@
+import { CompactWorkspaceHeading, CompactWorkspaceTabs, CompactWorkspaceToolbar, WorkspaceIconButton, WorkspaceTableTools } from '@/components/erp/workspace/compact-workspace';
+import { FilePlus2 } from 'lucide-react';
+import { useLocation } from 'wouter';
 import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
@@ -43,6 +46,7 @@ type Workspace = {
 
 export default function WorkspaceHome() {
   const { user } = useAuth();
+  const [, navigate] = useLocation();
   const active = useWorkspaceTab()?.active !== false;
   const historyKey = recentHistoryKey(user);
   const [recent, setRecent] = useState<number[]>(() =>
@@ -115,10 +119,11 @@ export default function WorkspaceHome() {
   ] as const;
   return (
     <section className="records-home" aria-label="My records workspace">
-      <header className="records-home-heading">
-        <ERPPageTitle>My workspace</ERPPageTitle>
-        <time dateTime={today}>{fullDate}</time>
-      </header>
+      <CompactWorkspaceHeading title="My workspace" tabs={<CompactWorkspaceTabs label="My workspace sections" value="overview" onChange={value => navigate(({overview:'/records/home',drafts:'/records?mine=true&record_status=draft',assigned:'/records/registry?assigned_to_me=true',approvals:'/workflows/approvals'} as Record<string,string>)[value])} items={[{value:'overview',label:'Overview'},{value:'drafts',label:'My drafts'},{value:'assigned',label:'Assigned to me'},{value:'approvals',label:'Pending approvals'}]} />} />
+      <CompactWorkspaceToolbar label="My workspace controls" actions={<WorkspaceTableTools columns={false} onRefresh={() => { void query.refetch(); }} />}>
+        {canCapture && <><WorkspaceIconButton label="Add document" asChild><Link href="/records?capture=upload"><FilePlus2 aria-hidden="true" /></Link></WorkspaceIconButton><ScanDocument iconOnly /></>}
+        <time className="ml-2 text-xs text-muted-foreground" dateTime={today}>{fullDate}</time>
+      </CompactWorkspaceToolbar>
       {query.isError && (
         <div role="alert" className="records-home-error">
           Workspace could not be loaded.{" "}

@@ -1,3 +1,4 @@
+import { moduleLabel } from "@/lib/system-labels";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/context/use-auth";
@@ -403,7 +404,7 @@ function buildSections(allPerms: Perm[]): ModuleSection[] {
 
     sections.push({
       appLabel,
-      label: MODULE_LABELS[appLabel] ?? appLabel,
+      label: MODULE_LABELS[appLabel] ?? moduleLabel(appLabel),
       models: Object.values(modelMap).sort((a, b) =>
         a.display.localeCompare(b.display),
       ),

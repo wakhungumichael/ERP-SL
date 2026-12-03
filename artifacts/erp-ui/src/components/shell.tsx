@@ -2,6 +2,7 @@
 import { Link, useLocation } from 'wouter';
 import { useWorkspace } from '@/context/workspace-context';
 import { WorkspaceWindowTabs } from '@/components/erp/workspace/window-tabs';
+import { useWorkspaceDisplay } from '@/components/erp/workspace/compact-workspace';
 import { useAuthLogout } from '@workspace/api-client-react';
 import { LogOut, Scale, ChevronRight, ChevronDown, Search, UserCircle2, Settings, PanelTop, X, Menu, ShieldAlert, LayoutDashboard, ShoppingCart, Package, Landmark, Users, Ticket, BarChart3, ClipboardList, Factory, Store, Wrench, Boxes, FileText, Truck, CreditCard, FolderKanban, ContactRound, Download, Bell } from 'lucide-react';
 import { activeWorkspaceNavigationPath } from '@/lib/navigation-active';
@@ -428,6 +429,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const { tenantContext, isLoading: tenantThemeLoading } = useTenantTheme();
   const logout = useAuthLogout();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const workspaceDisplay = useWorkspaceDisplay();
+  useEffect(() => {
+    if (!workspaceDisplay.full) return;
+    const exit = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) workspaceDisplay.toggleFull(); };
+    window.addEventListener('keydown', exit);
+    return () => window.removeEventListener('keydown', exit);
+  }, [workspaceDisplay.full]);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(loadCollapsedSections);
   const [sidebarSearch, setSidebarSearch] = useState('');
@@ -828,17 +836,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
+    <div data-erp-density={workspaceDisplay.density} data-workspace-full={workspaceDisplay.full} className="compact-enterprise-shell flex h-screen w-full overflow-hidden bg-background text-foreground">
       {/* Sidebar */}
       <aside
         onClickCapture={openNavigation}
         className={`${sidebarCollapsed ? 'w-16' : 'w-60'} h-screen overflow-hidden transition-all duration-200 bg-sidebar text-sidebar-foreground border-r border-sidebar-border flex-col hidden md:flex shrink-0`}
       >
         {/* Logo */}
-        <div className={`${sidebarCollapsed ? 'h-16 px-2' : 'h-24 px-3'} flex items-center border-b border-sidebar-border shrink-0 gap-2`}>
+        <div className={`${sidebarCollapsed ? 'h-16 px-2' : 'h-20 px-3'} flex items-center border-b border-sidebar-border shrink-0 gap-2`}>
           <Link href={workspaceHomePath} className="flex min-w-0 flex-1 items-center justify-center">
             <div
-              className={sidebarCollapsed ? 'flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg' : 'flex h-20 w-full items-center justify-center overflow-hidden'}
+              className={sidebarCollapsed ? 'flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg' : 'flex h-14 w-full items-center justify-center overflow-hidden'}
               style={{ backgroundColor: appLogoUrl ? '#ffffff' : appPrimaryColor }}
             >
               {appLogoUrl ? (

@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -17,11 +18,13 @@ export function parseOptions(args) {
     migrate: false,
     dryRun: false,
     help: false,
+    replace: true,
   };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--migrate") options.migrate = true;
     else if (arg === "--dry-run") options.dryRun = true;
+    else if (arg === "--no-replace") options.replace = false;
     else if (arg === "--help" || arg === "-h") options.help = true;
     else if (arg === "--backend-port" || arg === "--frontend-port") {
       const value = args[++i];
@@ -66,18 +69,199 @@ export function findPython({
   return python;
 }
 
-export async function checkPort(port, option) {
-  await new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.once("error", (error) =>
-      reject(
-        new Error(
-          `Port ${port} is unavailable (${error.code}). Stop the process using it or choose a different port${option ? ` with ${option} PORT` : ""}.`,
-        ),
-      ),
+/** Reuse the local Office certificate without copying keys or changing backend/.env. */
+export function developmentTls({
+  env = process.env,
+  workspace = root,
+  exists = existsSync,
+} = {}) {
+  const cert = env.VITE_LOCAL_HTTPS_CERT;
+  const key = env.VITE_LOCAL_HTTPS_KEY;
+  if (Boolean(cert) !== Boolean(key))
+    throw new Error(
+      "Set both VITE_LOCAL_HTTPS_CERT and VITE_LOCAL_HTTPS_KEY for local HTTPS.",
     );
-    server.listen(port, "127.0.0.1", () => server.close(resolve));
+  if (cert && key) return { cert, key, localOffice: false };
+  const localCert = path.join(
+    workspace,
+    ".local",
+    "onlyoffice",
+    "data",
+    "certs",
+    "onlyoffice.crt",
+  );
+  const localKey = path.join(
+    workspace,
+    ".local",
+    "onlyoffice",
+    "data",
+    "certs",
+    "onlyoffice.key",
+  );
+  if (exists(localCert) && exists(localKey))
+    return { cert: localCert, key: localKey, localOffice: true };
+  return null;
+}
+
+export async function checkPort(port, option) {
+  for (const host of ["127.0.0.1", "::1"])
+    await new Promise((resolve, reject) => {
+      const server = net.createServer();
+      server.once("error", (error) => {
+        if (
+          host === "::1" &&
+          ["EAFNOSUPPORT", "EADDRNOTAVAIL"].includes(error.code)
+        )
+          return resolve();
+        reject(
+          Object.assign(
+            new Error(
+              `Port ${port} is unavailable (${error.code}). Stop the process using it or choose a different port${option ? ` with ${option} PORT` : ""}.`,
+            ),
+            { code: error.code },
+          ),
+        );
+      });
+      server.listen(port, host, () => server.close(resolve));
+    });
+}
+
+export function parseListenerPids(output, port, platform = process.platform) {
+  const pids = new Set();
+  for (const line of output.split(/\r?\n/)) {
+    if (platform === "win32") {
+      const fields = line.trim().split(/\s+/);
+      if (
+        fields[0] === "TCP" &&
+        fields[1]?.endsWith(`:${port}`) &&
+        fields[3] === "LISTENING"
+      )
+        pids.add(Number(fields[4]));
+    } else if (platform === "ss") {
+      const fields = line.trim().split(/\s+/);
+      if (fields[0] === "LISTEN" && fields[3]?.endsWith(`:${port}`))
+        for (const match of line.matchAll(/pid=(\d+)/g))
+          pids.add(Number(match[1]));
+    } else if (/^\d+$/.test(line.trim())) pids.add(Number(line.trim()));
+  }
+  return [...pids].filter((pid) => Number.isSafeInteger(pid) && pid > 0);
+}
+
+function commandOutput(command, args, allowEmpty = false) {
+  const result = spawnSync(command, args, {
+    encoding: "utf8",
+    windowsHide: true,
+    timeout: 10000,
   });
+  if (result.error) throw result.error;
+  if (
+    result.status !== 0 &&
+    !(allowEmpty && result.status === 1 && !result.stderr?.trim())
+  )
+    throw new Error(
+      `${command} failed while checking development ports: ${result.stderr?.trim() || result.status}`,
+    );
+  return result.stdout;
+}
+
+export function listenerPids(port) {
+  if (process.platform === "win32")
+    return parseListenerPids(
+      commandOutput("netstat.exe", ["-ano", "-p", "tcp"]),
+      port,
+    );
+  try {
+    return parseListenerPids(
+      commandOutput(
+        "lsof",
+        ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"],
+        true,
+      ),
+      port,
+    );
+  } catch (error) {
+    if (error.code !== "ENOENT" || process.platform !== "linux") throw error;
+    return parseListenerPids(commandOutput("ss", ["-ltnp"]), port, "ss");
+  }
+}
+
+async function stopExistingTree(pid) {
+  if (pid <= 4 || pid === process.pid || pid === process.ppid)
+    throw new Error(
+      `Refusing to terminate protected process ${pid}. Choose different development ports.`,
+    );
+  if (process.platform === "win32") {
+    commandOutput("taskkill.exe", ["/PID", String(pid), "/T", "/F"]);
+    return;
+  }
+  // An existing server might not be a process-group leader. Find only its own descendants.
+  const processes = commandOutput("ps", ["-eo", "pid=,ppid="])
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => line.trim().split(/\s+/).map(Number));
+  const tree = new Set([pid]);
+  for (let previous = 0; previous !== tree.size;) {
+    previous = tree.size;
+    for (const [child, parent] of processes)
+      if (tree.has(parent)) tree.add(child);
+  }
+  if (tree.has(process.pid) || tree.has(process.ppid))
+    throw new Error(
+      `Process ${pid} owns this terminal. Stop it in its original terminal instead.`,
+    );
+  const signal = (value) => {
+    for (const child of [...tree].reverse()) {
+      try {
+        process.kill(child, value);
+      } catch (error) {
+        if (error.code !== "ESRCH") throw error;
+      }
+    }
+  };
+  signal("SIGTERM");
+  await delay(500);
+  signal("SIGKILL");
+}
+
+/** Replace listeners only on the two explicitly configured development ports. */
+export async function preparePorts(
+  ports,
+  { replace = true, log = console.log } = {},
+) {
+  for (const port of new Set(ports)) {
+    try {
+      await checkPort(port);
+      continue;
+    } catch (error) {
+      if (!replace || error.code !== "EADDRINUSE") throw error;
+    }
+    const owners = listenerPids(port);
+    if (!owners.length)
+      throw new Error(
+        `Cannot identify the listener on port ${port}. Stop it manually or use another port.`,
+      );
+    for (const pid of owners) {
+      // Another listener's process tree may already have released this port.
+      if (!listenerPids(port).includes(pid)) continue;
+      log(`[dev] Stopping existing listener on port ${port} (PID ${pid})...`);
+      await stopExistingTree(pid);
+    }
+    let released = false;
+    for (let attempt = 0; attempt < 30; attempt++) {
+      try {
+        await checkPort(port);
+        released = true;
+        break;
+      } catch (error) {
+        if (error.code !== "EADDRINUSE") throw error;
+      }
+      await delay(100);
+    }
+    if (!released)
+      throw new Error(
+        `Port ${port} was not released. No replacement server was started.`,
+      );
+  }
 }
 
 /** Supervise whole child process trees, including Django's autoreloader. */
@@ -213,12 +397,14 @@ Options:
   --backend-port PORT   Django port (default 8080)
   --frontend-port PORT  Vite port (default 5173)
   --migrate             Apply configured database migrations before startup
+  --no-replace          Fail on occupied ports instead of stopping their listeners
   --dry-run             Show the launch plan without starting services
   --help                Show this help
 
 Reads backend/.env through Django. Uses the active Python virtual environment,
 then .venv or venv at the repository root. DEV_PYTHON overrides the executable.
-Press Ctrl+C once to stop both services.`);
+Existing listeners on the selected ports are stopped before startup.
+Press Ctrl+C once to stop all development services.`);
     return 0;
   }
   const python = findPython();
@@ -236,14 +422,24 @@ Press Ctrl+C once to stop both services.`);
     );
   }
   const backendUrl = `http://127.0.0.1:${options.backendPort}`;
-  const frontendUrl = `http://127.0.0.1:${options.frontendPort}`;
+  const tls = developmentTls();
+  const frontendUrl = `${tls ? "https://localhost" : "http://127.0.0.1"}:${options.frontendPort}`;
   const services = [
     {
       name: "Django backend",
       command: python,
       args: ["manage.py", "runserver", `127.0.0.1:${options.backendPort}`],
       cwd: path.join(root, "backend"),
-      env: { PYTHONUNBUFFERED: "1", ERP_FRONTEND_URL: frontendUrl },
+      env: {
+        PYTHONUNBUFFERED: "1",
+        ERP_FRONTEND_URL: frontendUrl,
+        ...(tls?.localOffice
+          ? {
+              RECORDS_PUBLIC_URL: frontendUrl,
+              RECORDS_ONLYOFFICE_ERP_ORIGIN: `https://host.docker.internal:${options.frontendPort}`,
+            }
+          : {}),
+      },
     },
     {
       name: "Vite frontend",
@@ -252,6 +448,8 @@ Press Ctrl+C once to stop both services.`);
         vite,
         "--config",
         "vite.config.ts",
+        "--configLoader",
+        "runner",
         "--host",
         "127.0.0.1",
         "--port",
@@ -263,6 +461,9 @@ Press Ctrl+C once to stop both services.`);
         PORT: String(options.frontendPort),
         BASE_PATH: "/",
         VITE_API_BASE_URL: backendUrl,
+        ...(tls
+          ? { VITE_LOCAL_HTTPS_CERT: tls.cert, VITE_LOCAL_HTTPS_KEY: tls.key }
+          : {}),
       },
     },
   ];
@@ -273,12 +474,39 @@ Press Ctrl+C once to stop both services.`);
       );
     if (options.migrate)
       console.log("Database migrations will run before startup.");
+    console.log(
+      options.replace
+        ? "Existing listeners on the selected ports will be stopped."
+        : "Occupied ports will block startup.",
+    );
+    console.log(`Frontend: ${frontendUrl}`);
     return 0;
   }
-  await Promise.all([
-    checkPort(options.backendPort, "--backend-port"),
-    checkPort(options.frontendPort, "--frontend-port"),
-  ]);
+  // Check schema before stopping a working stack. Never silently run migrations.
+  if (!options.migrate) {
+    const result = spawnSync(python, ["manage.py", "migrate", "--check"], {
+      cwd: path.join(root, "backend"),
+      stdio: "inherit",
+      windowsHide: true,
+    });
+    if (result.error) throw result.error;
+    if (result.status !== 0)
+      throw new Error(
+        "Database check failed. Check the database connection and run node scripts/dev.mjs --migrate for pending local migrations.",
+      );
+  }
+  await preparePorts([options.backendPort, options.frontendPort], {
+    replace: options.replace,
+  });
+  const inspection = spawnSync(python, ["manage.py", "shell", "-c",
+    "from django.conf import settings; print('RECORDS_WORKER_ENABLED' if 'SL_Records' in settings.INSTALLED_APPS and (settings.RECORDS_CLAMD_HOST or settings.RECORDS_MALWARE_SCANNER) else 'RECORDS_WORKER_DISABLED')"], {
+    cwd: path.join(root, "backend"), encoding: "utf8", windowsHide: true,
+  });
+  if (inspection.status === 0 && inspection.stdout.includes("RECORDS_WORKER_ENABLED")) {
+    services.push({name:"Records file inspection", command:python,
+      args:["manage.py","records_inspection_worker"], cwd:path.join(root,"backend"),
+      env:{PYTHONUNBUFFERED:"1"}});
+  }
   if (options.migrate) {
     console.log("[dev] Applying database migrations...");
     const result = spawnSync(python, ["manage.py", "migrate", "--noinput"], {
@@ -289,7 +517,7 @@ Press Ctrl+C once to stop both services.`);
     if (result.status !== 0) return result.status || 1;
   }
   console.log(
-    `[dev] Frontend: ${frontendUrl}\n[dev] Backend:  ${backendUrl}\n[dev] Admin:    ${backendUrl}/admin/\n[dev] Press Ctrl+C once to stop both services.`,
+    `[dev] Frontend: ${frontendUrl}\n[dev] Backend:  ${backendUrl}\n[dev] Admin:    ${backendUrl}/admin/\n[dev] Press Ctrl+C once to stop all development services.`,
   );
   const runner = supervise(services);
   const interrupt = () => {

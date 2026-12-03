@@ -3107,7 +3107,10 @@ class TransactionReceivePaymentView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if (tx.status != "Completed" or not tx.approval_status) and not _can_pay_before_approval(tx):
+        # Completion is authoritative for historic tickets, some of which have
+        # no separate approval flag. Collecting their balance must not reopen
+        # the ticket or silently approve it.
+        if tx.status != "Completed" and not _can_pay_before_approval(tx):
             return Response(
                 {"error": "Approve and complete the transaction before recording payment."},
                 status=status.HTTP_400_BAD_REQUEST,

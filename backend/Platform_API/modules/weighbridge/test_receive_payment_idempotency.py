@@ -104,6 +104,31 @@ class ReceivePaymentIdempotencyTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data["payment_status"], "Paid")
 
+    def test_completed_legacy_ticket_can_be_paid_without_approval_flag(self):
+        self.tx.approval_status = False
+        self.tx.save(update_fields=['approval_status'])
+        before = (self.tx.status, self.tx.gross_weight, self.tx.tare_weight, self.tx.charge)
+        response = self._post_receive_payment(reference='LEGACY-RECEIPT')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.tx.refresh_from_db()
+        self.assertEqual(self.tx.payment_status, 'Paid')
+        self.assertEqual(self.tx.payment_reference, 'LEGACY-RECEIPT')
+        self.assertFalse(self.tx.approval_status)
+        self.assertEqual((self.tx.status, self.tx.gross_weight, self.tx.tare_weight, self.tx.charge), before)
+        duplicate = self._post_receive_payment(reference='DUPLICATE')
+        self.assertEqual(duplicate.status_code, 400, duplicate.data)
+        self.tx.refresh_from_db()
+        self.assertEqual(self.tx.payment_reference, 'LEGACY-RECEIPT')
+
+    def test_rejected_ticket_cannot_receive_payment(self):
+        self.tx.status = 'Rejected'
+        self.tx.approval_status = False
+        self.tx.save(update_fields=['status', 'approval_status'])
+        response = self._post_receive_payment()
+        self.assertEqual(response.status_code, 400, response.data)
+        self.tx.refresh_from_db()
+        self.assertEqual(self.tx.payment_status, 'Pending')
+
     def test_manual_first_weight_must_be_paid_before_approval(self):
         self.tx.status = 'Draft'
         self.tx.manual_weight_capture = True
@@ -250,15 +275,21 @@ class ReceivePaymentIdempotencyTests(TestCase):
         self.assertEqual(response.data["payment_status"], "Pending")
         self.assertEqual(response.data["invoice_status"], "issued")
 
-    def test_unapproved_completed_transaction_cannot_receive_payment(self):
+    def test_completed_second_weight_can_receive_payment_without_approval_flag(self):
+        from SL_Weighbridge.models import WeighingOperationType
+        self.tx.operation_type = WeighingOperationType.objects.create(
+            tenant=self.tenant, code='PAID_SECOND', name='Paid second weight',
+            flow_kind='second', requires_payment=True,
+        )
         self.tx.approval_status = False
-        self.tx.save(update_fields=["approval_status"])
-
+        self.tx.weight_type = "Second Weight"
+        self.tx.save(update_fields=["approval_status", "weight_type", "operation_type"])
         response = self._post_receive_payment()
-
-        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(response.status_code, 200, response.data)
         self.tx.refresh_from_db()
-        self.assertEqual(self.tx.payment_status, "Pending")
+        self.assertEqual(self.tx.payment_status, "Paid")
+        self.assertEqual(self.tx.status, "Completed")
+        self.assertFalse(self.tx.approval_status)
 
     def test_no_payment_operation_rejects_payment_collection(self):
         from SL_Weighbridge.models import WeighingOperationType

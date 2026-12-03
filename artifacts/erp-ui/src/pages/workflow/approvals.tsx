@@ -1,3 +1,4 @@
+import { CompactWorkspaceHeading, CompactWorkspaceTabs, CompactWorkspaceToolbar, WorkspaceTableTools } from '@/components/erp/workspace/compact-workspace';
 import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { useWorkspaceTab } from "@/context/workspace-context";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
@@ -286,39 +287,9 @@ export default function WorkflowApprovals() {
     ? subject.data.subject.attachments
     : [];
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-6 p-4 md:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-primary">
-            <Bell className="h-4 w-4" /> Workflow runtime
-          </div>
-          <ERPPageTitle className="text-3xl font-semibold tracking-tight">
-            Workflow Requests
-          </ERPPageTitle>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Review records assigned to your currently selected workflow role.
-            Source-module list filters do not restrict this approval queue.
-          </p>
-        </div>
-      </div>
-      <Tabs
-        value={tab}
-        onValueChange={(value) => {
-          setTab(value as QueueTab);
-          setPage(1);
-        }}
-      >
-        <TabsList className="h-auto flex-wrap justify-start gap-1 bg-muted/60 p-1">
-          {(Object.keys(tabCopy) as QueueTab[]).map((value) => (
-            <TabsTrigger key={value} value={value}>
-              {tabCopy[value].label}
-              {value === "notifications" && notifications.data?.unread_count
-                ? ` (${notifications.data.unread_count})`
-                : ""}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+    <div className="compact-approvals min-w-0 space-y-3">
+      <CompactWorkspaceHeading title="Workflow Requests" tabs={<CompactWorkspaceTabs label="Workflow views" value={tab} onChange={value => { setTab(value as QueueTab); setPage(1); }} items={(Object.keys(tabCopy) as QueueTab[]).map(value => ({value,label:tabCopy[value].label}))} />} />
+      <CompactWorkspaceToolbar label="Workflow controls" actions={<WorkspaceTableTools columns={false} onRefresh={() => { void queryClient.invalidateQueries({type:'active'}); }} />} />
       {tab === "notifications" ? (
         <>
           <Card>

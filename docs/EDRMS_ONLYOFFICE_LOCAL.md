@@ -29,8 +29,8 @@ file. Connecting an IMAP mailbox directly requires a separate connector.
 ONLYOFFICE requires no Microsoft account. The Microsoft Office integration needs
 a configured Microsoft application and a connected account with usable OneDrive.
 
-The local-only setup uses the HTTPS ERP at `https://localhost:5174` (Django on
-`127.0.0.1:8082`) and the ONLYOFFICE server at `https://localhost:8443`. The
+The local-only setup uses the HTTPS ERP at `https://localhost:5173` (Django on
+`127.0.0.1:8080`) and the ONLYOFFICE server at `https://localhost:8443`. The
 document server is bound to loopback and cannot serve other machines. The
 certificate is self-signed and has not been added to the operating system or
 browser trust store; the browser will warn before opening the local ERP. Do not
@@ -47,16 +47,22 @@ existing settings or credentials. Keep these files private. The backend uses
 should normally use a publicly trusted certificate and leave this setting blank.
 Start the document server with `docker compose -f docker-compose.onlyoffice-local.yml up -d`;
 its `/healthcheck` endpoint must respond `true` over verified HTTPS. The Django
-and Vite processes are separate local development servers and must be started
-again when stopped or after reboot. Vite accepts `VITE_LOCAL_HTTPS_CERT` and
-`VITE_LOCAL_HTTPS_KEY` for the local HTTPS listener; use `PORT=5174` and
-`VITE_API_BASE_URL=http://127.0.0.1:8082`.
+and Vite processes are started together with `node scripts/dev.mjs` (or
+`start.cmd`, `./start.sh`, `pnpm start`). The launcher finds the existing local
+Office certificate/key, serves HTTPS on port 5173, and sets the public and
+container callback origins to that port for its backend process. It replaces
+existing listeners on ports 5173/8080 and checks for pending migrations before
+startup; add `--migrate` when needed. No secrets or stored `.env` settings are
+overwritten. Vite also accepts explicit `VITE_LOCAL_HTTPS_CERT` and
+`VITE_LOCAL_HTTPS_KEY` for a custom certificate. If starting Vite separately,
+use `PORT=5173` and `VITE_API_BASE_URL=http://127.0.0.1:8080` and supply the TLS
+environment settings yourself.
 
 The setup script provisions infrastructure settings. To activate local editing:
 
 1. Preserve the existing certificate and shared secret. Add
    `RECORDS_ONLYOFFICE_EDITING_ENABLED=true` and
-   `RECORDS_ONLYOFFICE_ERP_ORIGIN=https://host.docker.internal:5174` to
+   `RECORDS_ONLYOFFICE_ERP_ORIGIN=https://host.docker.internal:5173` to
    `backend/.env`. The callback origin is the ERP address **from the container**;
    `localhost` inside the container points to the Office server itself.
 2. Run `.\.venv\Scripts\python.exe backend/manage.py migrate SL_Records 0017 --noinput`
@@ -77,7 +83,7 @@ The setup script provisions infrastructure settings. To activate local editing:
    must first be converted to `.docx`.
 
 The browser must trust or explicitly accept the local certificate at both
-`https://localhost:5174` and `https://localhost:8443`. This is independent of the
+`https://localhost:5173` and `https://localhost:8443`. This is independent of the
 verified server-to-server connections. Legal holds, record lifecycle, edit
 permissions and existing checkouts still apply. Simultaneous editors and failure
 recovery need separate acceptance testing. For a shared deployment, use real DNS
@@ -104,7 +110,7 @@ retrieved. Viewing does not give readers edit rights.
 enabled. **Edit in Microsoft 365 (Word/Excel/PowerPoint)** is a separate provider
 and still requires the user's Microsoft connection and working-copy consent.
 The web page at port 8443 belongs to the document server; use the ERP login at
-`https://localhost:5174/login` for organization administration. Its server-page
+`https://localhost:5173/login` for organization administration. Its server-page
 upgrade prompts are not required for this embedded local editing/viewing flow.
 
 Viewer sizing uses the documented [ONLYOFFICE zoom configuration](https://api.onlyoffice.com/docs/docs-api/usage-api/config/editor/customization/customization-standard-branding)

@@ -1,41 +1,37 @@
-import { ERPPageTitle } from "@/components/erp/workspace/page-title";
+import { CompactWorkspaceHeading } from './compact-workspace';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import {
   ERPListingActions,
   ERPToolbarDock,
 } from "@/components/erp/listing/listing-scope";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
+/** Section navigation inherited by settings tools without duplicating their headings. */
+export const WorkspacePageNavigation = createContext<{ tabs?: ReactNode; backAction?: ReactNode }>({});
+
 export function ERPPageHeader({
   title,
   description,
   actions,
   primaryAction,
+  tabs,
 }: {
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
   primaryAction?: ReactNode;
+  tabs?: ReactNode;
 }) {
+  const navigation = useContext(WorkspacePageNavigation);
   return (
     <>
-      <header className="flex flex-col gap-3 border-b border-border/80 pb-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
-          <ERPPageTitle className="text-2xl font-semibold tracking-tight text-foreground">
-            {title}
-          </ERPPageTitle>
-          {description ? (
-            <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-          ) : null}
-        </div>
-        {primaryAction || actions ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+      <CompactWorkspaceHeading title={title} leading={navigation.backAction} tabs={tabs ?? navigation.tabs} description={description} actions={primaryAction || actions ? (
+          <div className="flex shrink-0 items-center gap-2">
             {primaryAction}
             {actions ? <ERPListingActions>{actions}</ERPListingActions> : null}
           </div>
-        ) : null}
-      </header>
+        ) : undefined} />
       <ERPToolbarDock />
     </>
   );

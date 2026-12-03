@@ -3,6 +3,8 @@ import { Link, useLocation } from "wouter";
 import { useAuth } from "@/context/use-auth";
 import { useWorkspaceTab } from "@/context/workspace-context";
 import { Button } from "@/components/ui/button";
+import { WorkspaceIconButton } from '@/components/erp/workspace/compact-workspace';
+import { ScanLine } from 'lucide-react';
 import { Input } from "@/components/ui/input";
 import {
   Dialog,
@@ -21,7 +23,7 @@ type Job = {
   error: string;
 };
 
-export function ScanDocument({ className }: { className?: string } = {}) {
+export function ScanDocument({ className, iconOnly = false }: { className?: string; iconOnly?: boolean } = {}) {
   const { token } = useAuth();
   const active = useWorkspaceTab()?.active !== false;
   const [, navigate] = useLocation();
@@ -49,7 +51,7 @@ export function ScanDocument({ className }: { className?: string } = {}) {
   }, [job?.id, job?.status, token, active]);
   return (
     <>
-      <Button
+      {iconOnly ? <WorkspaceIconButton label="Scan document" onClick={() => { setOpen(true); setError(''); }}><ScanLine aria-hidden="true" /></WorkspaceIconButton> : <Button
         aria-label="Scan document"
         className={className}
         variant="outline"
@@ -59,7 +61,7 @@ export function ScanDocument({ className }: { className?: string } = {}) {
         }}
       >
         Scan document
-      </Button>
+      </Button>}
       <Dialog open={open && active} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90dvh] overflow-auto">
           <DialogHeader>

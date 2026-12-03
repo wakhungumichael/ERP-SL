@@ -1,3 +1,5 @@
+import { CompactWorkspaceTabs, WorkspaceIconButton } from '@/components/erp/workspace/compact-workspace';
+import { PanelLeftClose, FilePlus2 } from 'lucide-react';
 import { useWorkspaceTab } from "@/context/workspace-context";
 import { useEffect, useState, useRef } from "react";
 import { RepositoryToolbar } from "./repository-toolbar";
@@ -367,16 +369,19 @@ export default function RecordsWorkspace({
           key: "department",
           label: "Assigned to",
           render: (d) => (
-            <div>
+            <div className="records-registry-assignee" title={[d.registry?.assigned_to_name, d.registry?.assigned_department || d.department].filter(Boolean).join(' · ')}>
+              <span>
               {d.registry?.assigned_to_name ||
                 d.registry?.assigned_department ||
                 d.department ||
                 "Unassigned"}
+              </span>
               {d.registry?.assigned_to_name &&
                 (d.registry.assigned_department || d.department) && (
-                  <p className="text-xs text-muted-foreground">
+                  <span className="records-registry-assignment-secondary text-muted-foreground">
+                    <span aria-hidden="true"> · </span>
                     {d.registry.assigned_department || d.department}
-                  </p>
+                  </span>
                 )}
             </div>
           ),
@@ -674,35 +679,9 @@ export default function RecordsWorkspace({
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const viewTabs = (
-    <Tabs
-      value={currentView}
-      onValueChange={changeView}
-      className={!registry ? "records-repository-tabs" : undefined}
-    >
-      <TabsList className="h-auto max-w-full flex-wrap justify-start">
-        {(registry
-          ? [
-              ["all", "All statuses"],
-              ["pending", "Pending"],
-              ["overdue", "Overdue"],
-              ["completed", "Completed"],
-            ]
-          : [
-              ["all", "All documents"],
-              ["mine", "My documents"],
-              ["draft", "Drafts"],
-              ["record", "Official records"],
-              ["archived", "Archived"],
-            ]
-        ).map(([value, label]) => (
-          <TabsTrigger key={value} value={value}>
-            {label}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-    </Tabs>
-  );
+  const documentViews = [['all','All documents'],['mine','My documents'],['draft','Drafts'],['record','Official records'],['archived','Archived']];
+  const registryViews = [['all','All correspondence'],['incoming','Incoming'],['outgoing','Outgoing'],['internal','Internal']];
+  const pageTabs = <CompactWorkspaceTabs label={registry ? 'Correspondence views' : 'Document views'} value={registry ? filters.direction || 'all' : currentView} items={(registry ? registryViews : documentViews).map(([value,label]) => ({value,label}))} onChange={value => registry ? setFilter('direction',value === 'all' ? '' : value) : changeView(value)} />;
   return (
     <ERPListingScope>
       <div
@@ -710,50 +689,15 @@ export default function RecordsWorkspace({
       >
         <ERPWorkspacePage
           title={registry ? "Digital registry" : "Documents"}
-          primaryAction={
-            hasPermission(user, "SL_Records.add_document") ? (
-              <div className="records-repository-capture-actions">
-                <ScanDocument />
-                <BatchCapture />
-                <Button
-                  className="records-repository-add"
-                  aria-label={
-                    registry ? "Register correspondence" : "Add document"
-                  }
-                  onClick={() => setOpen(true)}
-                >
-                  <Plus className="mr-2 h-4 w-4" />
-                  {registry ? "Register correspondence" : "Add document"}
-                </Button>
-              </div>
-            ) : undefined
-          }
+          tabs={pageTabs}
         >
-          {registry && (
-            <Tabs
-              className="records-repository-tabs"
-              value={filters.direction || "all"}
-              onValueChange={(value) =>
-                setFilter("direction", value === "all" ? "" : value)
-              }
-            >
-              <TabsList className="h-auto flex-wrap">
-                {[
-                  ["all", "All correspondence"],
-                  ["incoming", "Incoming"],
-                  ["outgoing", "Outgoing"],
-                  ["internal", "Internal"],
-                ].map(([value, label]) => (
-                  <TabsTrigger value={value} key={value}>
-                    {label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
-          )}
-          {!registry && viewTabs}
           <div className="records-repository-workbench">
             <Toolbar
+              filePlanToggle={<WorkspaceIconButton label={treeOpen ? 'Collapse file plan' : 'Expand file plan'} aria-pressed={treeOpen} onClick={() => setTreeOpen(value => !value)}>{treeOpen ? <PanelLeftClose aria-hidden="true" /> : <PanelLeft aria-hidden="true" />}</WorkspaceIconButton>}
+              captureActions={hasPermission(user, 'SL_Records.add_document') ? <>
+                <WorkspaceIconButton label={registry ? 'Register correspondence' : 'Add document'} onClick={() => setOpen(true)}><FilePlus2 aria-hidden="true" /></WorkspaceIconButton>
+                <ScanDocument iconOnly /><BatchCapture iconOnly />
+              </> : undefined}
               label={
                 registry ? "Digital registry controls" : "Repository controls"
               }
@@ -1081,16 +1025,6 @@ export default function RecordsWorkspace({
                   className="records-repository-results"
                   title={
                     <span className="records-repository-path">
-                      {!treeOpen && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label="Expand file plan"
-                          onClick={() => setTreeOpen(true)}
-                        >
-                          <PanelLeft size={16} />
-                        </Button>
-                      )}
                       {filters.classification
                         ? location.isLoading
                           ? "Loading location..."
@@ -1244,15 +1178,7 @@ export default function RecordsWorkspace({
               />
             }
           </div>
-          {
-            <div className="records-repository-footer">
-              <span>
-                {String(user?.organization_name || user?.tenant_name || "")}
-              </span>
-              <span>Powered by Yourtech Solutions Limited</span>
-            </div>
-          }
-          <div className="flex flex-wrap gap-2">
+          <div className="records-active-filters flex flex-wrap gap-2">
             {Object.entries(filters)
               .filter(([, value]) => value)
               .filter(

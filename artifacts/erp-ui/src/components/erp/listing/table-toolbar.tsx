@@ -1,4 +1,5 @@
 import { createPortal } from "react-dom";
+import { WorkspaceDisplayTools, WorkspaceIconButton, WorkspaceToolSeparator } from '@/components/erp/workspace/compact-workspace';
 /* Copyright (c) 2026 Siakora Labs Limited. */
 import {
   Children,
@@ -216,57 +217,30 @@ export function ERPTableToolbar({
         </DropdownMenu>
       ) : null}
       {!providedRefresh ? (
-        <Button
-          type="button"
-          size="icon"
-          variant="outline"
-          onClick={refresh}
-          aria-label="Refresh records"
-          title="Refresh records"
-        >
+        <WorkspaceIconButton label="Refresh records" onClick={refresh}>
           <RefreshCw className="h-4 w-4" />
-        </Button>
+        </WorkspaceIconButton>
       ) : null}
       {canExport && table ? (
         <>
           {!providedExport ? (
-            <Button
-              type="button"
-              size="icon"
-              variant="outline"
-              onClick={table.exportRows}
-              aria-label="Export displayed rows"
-              title="Export displayed rows as CSV"
-            >
+            <WorkspaceIconButton label="Export displayed rows" onClick={table.exportRows}>
               <Download className="h-4 w-4" />
-            </Button>
+            </WorkspaceIconButton>
           ) : null}
           {!providedPrint ? (
-            <Button
-              type="button"
-              size="icon"
-              variant="outline"
-              onClick={table.print}
-              aria-label="Print displayed rows"
-              title="Print displayed rows"
-            >
+            <WorkspaceIconButton label="Print displayed rows" onClick={table.print}>
               <Printer className="h-4 w-4" />
-            </Button>
+            </WorkspaceIconButton>
           ) : null}
         </>
       ) : null}
       {table?.columns.length && !providedColumns ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              size="icon"
-              variant="outline"
-              aria-label="Choose displayed columns"
-              title="Choose displayed columns"
-            >
+            <WorkspaceIconButton label="Choose displayed columns">
               <Columns3 className="h-4 w-4" />
-            </Button>
+            </WorkspaceIconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuLabel>Displayed columns</DropdownMenuLabel>
@@ -287,6 +261,7 @@ export function ERPTableToolbar({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
+      <WorkspaceToolSeparator /><WorkspaceDisplayTools />
     </div>
   );
   const bar = (
@@ -316,16 +291,10 @@ export function ERPTableToolbar({
           (filters ? (
             <Popover>
               <PopoverTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="shrink-0 gap-2"
-                  title="Search filters"
-                  aria-label="Filters"
-                >
+                <WorkspaceIconButton label="Filters">
                   <SlidersHorizontal className="h-4 w-4" />
-                  <span className="hidden sm:inline">Filters</span>
-                </Button>
+
+                </WorkspaceIconButton>
               </PopoverTrigger>
               <PopoverContent
                 align="start"

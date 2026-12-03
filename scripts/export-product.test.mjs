@@ -7,7 +7,26 @@ import {
   resolveProfile,
   productApp,
   exportProduct,
+  stylesheetDependencies,
 } from "./export-product.mjs";
+
+assert.deepEqual(
+  stylesheetDependencies(`
+  /* @import './unused.css'; */
+  @import './compact.css';
+  @import url("./nested.css");
+  @import 'tailwindcss';
+  .icon { background: url(../icons/folder.svg#icon); }
+  @font-face { src: url('./fonts/workspace.woff2?v=1'); }
+`),
+  [
+    "./compact.css",
+    "tailwindcss",
+    "./nested.css",
+    "../icons/folder.svg",
+    "./fonts/workspace.woff2",
+  ],
+);
 
 assert.deepEqual(resolveProfile("edrms").modules, ["platform-core", "records"]);
 assert.throws(() => resolveProfile("unknown"), /Unknown product profile/);
@@ -48,11 +67,15 @@ assert.equal(fs.existsSync(output), false);
 // A new clean build snapshot has no output directory yet; its existing
 // workspace root is a valid parent, while a linked outside parent still fails.
 const originalExists = fs.existsSync.bind(fs);
-const outputParents = [path.resolve('output'), path.resolve('output/products')];
-const freshParents = mock.method(fs, 'existsSync', target => outputParents.includes(path.resolve(target)) ? false : originalExists(target));
+const outputParents = [path.resolve("output"), path.resolve("output/products")];
+const freshParents = mock.method(fs, "existsSync", (target) =>
+  outputParents.includes(path.resolve(target)) ? false : originalExists(target),
+);
 try {
-  assert.equal(exportProduct('edrms', output, { dryRun: true }).dryRun, true);
-} finally { freshParents.mock.restore(); }
+  assert.equal(exportProduct("edrms", output, { dryRun: true }).dryRun, true);
+} finally {
+  freshParents.mock.restore();
+}
 const provenance = {
   id: crypto.randomUUID(),
   product_code: "client-edrms",
@@ -73,7 +96,10 @@ const runtime = JSON.parse(
 );
 assert.deepEqual(runtime.release, provenance);
 assert.equal(runtime.migration_family, "edrms");
-const clientProduct = fs.readFileSync(path.join(output, "artifacts/erp-ui/src/lib/product-config.ts"), "utf8");
+const clientProduct = fs.readFileSync(
+  path.join(output, "artifacts/erp-ui/src/lib/product-config.ts"),
+  "utf8",
+);
 assert.match(clientProduct, /"standalone": true/);
 assert.match(clientProduct, /"profile": "edrms"/);
 assert.match(app, /path="\/platform\/system-updates"/);
@@ -87,6 +113,9 @@ for (const file of [
   "deployment/products/backup-before-update.py",
   "backend/product_migrations/edrms/Platform_Core/0003_product_updates.py",
   "artifacts/erp-ui/src/pages/platform/system-updates.tsx",
+  "artifacts/erp-ui/src/components/erp/workspace/compact-workspace.tsx",
+  "artifacts/erp-ui/src/components/erp/workspace/compact-workspace.css",
+  "artifacts/erp-ui/src/lib/system-labels.ts",
 ]) {
   assert.equal(fs.existsSync(path.join(output, file)), true, file);
 }

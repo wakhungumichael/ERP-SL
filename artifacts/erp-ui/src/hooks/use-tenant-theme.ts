@@ -1,3 +1,4 @@
+import { workspaceDisplayName } from "@/lib/system-labels";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -124,7 +125,7 @@ export function useTenantTheme({ applyTheme = true }: { applyTheme?: boolean } =
       branding: {
         logoUrl: settings.logo_url || publicSite?.branding?.logo_url || cachedPublicSite?.branding?.logo_url || '',
         primaryColor,
-        workspaceName: settings.workspace_name || tenant.name || publicSite?.tenant?.name || '',
+        workspaceName: workspaceDisplayName(settings.workspace_name, tenant.name || (user as any)?.organization_name || publicSite?.tenant?.name),
         currency: tenant.default_currency || 'KES',
         locale: tenant.default_currency === 'USD' ? 'en-US' : 'en-KE',
         timezone: tenant.timezone || 'Africa/Nairobi',

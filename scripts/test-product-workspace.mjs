@@ -5,18 +5,23 @@ import { chromium, expect as browserExpect } from '@playwright/test';
 const expect = browserExpect.configure({ timeout: 20000 });
 
 const origin = process.env.UI_TEST_URL || 'http://127.0.0.1:5193';
-const output = 'tmp/product-workspace';
+assert.ok(['localhost', '127.0.0.1'].includes(new URL(origin).hostname), 'UI checks must target localhost');
+const output = process.env.UI_TEST_OUTPUT || 'tmp/product-workspace';
 fs.mkdirSync(output, { recursive: true });
 const browser = await chromium.launch({ headless: true, ...(process.env.UI_TEST_BROWSER ? { channel: process.env.UI_TEST_BROWSER } : {}) });
+const metrixOnly = (process.env.UI_TEST_SCOPE || '').startsWith('metrix');
+const metrixUi = process.env.UI_TEST_SCOPE === 'metrix-ui';
+const uiReports = [];
 const user = { id: 1, username: 'ui.admin', organization_id: 1, tenant_id: 1, organization_code: 'demo', organization_name: 'Demo Organization',
   branch_id: 1, is_superuser: true, is_tenant_admin: true, active_role: 'superadmin', permissions: [], memberships: [] };
 
 async function fixture({ standalone = false, authenticated = true, readOnly = false, tenantAdmin = false } = {}) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1050 }, serviceWorkers: 'block' });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1050 }, serviceWorkers: 'block', ignoreHTTPSErrors: new URL(origin).protocol === 'https:' });
+  await context.route('https://fonts.googleapis.com/**', route=>route.fulfill({contentType:'text/css',body:''}));
   const profile = readOnly ? { ...user, is_superuser: false, is_tenant_admin: false, active_role: 'viewer', permissions: ['SL_Weighbridge.view_vehicle'] }
     : tenantAdmin ? { ...user, is_superuser: false, active_role: 'tenant_admin' } : user;
   const writes = [], errors = [];
-  let settings = { workspace_name: 'Demo EDRMS', primary_color: '#234567', document_status_policy: {}, session_timeout_minutes: 30, show_dashboard: true };
+  let settings = { workspace_name: standalone ? 'SL ERP' : 'Demo EDRMS', primary_color: '#234567', document_status_policy: {}, session_timeout_minutes: 30, show_dashboard: true };
   let updateJob = null;
   let vehicle = { id: 7, number_plate: 'KDA101A', customer: 1, customer_name: 'Test Customer', vehicle_type: 1, vehicle_type_name: 'Lorry', is_active: true };
   let transaction = { id: 50, vehicle: 7, vehicle_plate: 'KDA101A', customer: 1, customer_name: 'Test Customer', branch: 1, branch_name: 'Main',
@@ -53,6 +58,7 @@ async function fixture({ standalone = false, authenticated = true, readOnly = fa
       data = { data: settings };
     }
     else if (path.includes('/branches/')) data = { results: [{ id: 1, name: 'Main' }], data: { branches: [{ id: 1, name: 'Main' }] } };
+    else if (['/api/platform/roles/','/api/platform/users/','/api/platform/workflows/definitions/','/api/platform/backups/','/api/platform/backup-policies/','/api/platform/audit/events/'].includes(path)) data = {results:[],count:0};
     else if (path === '/api/commercial-weighbridge/vehicles/7/' && request.method() === 'PATCH') { vehicle = { ...vehicle, ...request.postDataJSON() }; data = vehicle; }
     else if (path === '/api/commercial-weighbridge/vehicles/') data = { results: [vehicle], count: 1 };
     else if (path === '/api/commercial-weighbridge/customers/') data = { results: [{ id: 1, name: 'Test Customer' }] };
@@ -72,7 +78,7 @@ async function fixture({ standalone = false, authenticated = true, readOnly = fa
 }
 
 try {
-  for (const standalone of [false, true]) {
+  for (const standalone of metrixOnly ? [] : [false, true]) {
     const { context, page, writes, errors } = await fixture({ standalone, authenticated: false });
     await page.goto(origin + '/login?intent=register', { waitUntil: 'domcontentloaded', timeout: 60000 });
     if (standalone) {
@@ -98,16 +104,16 @@ try {
     assert.deepEqual(errors, []);
     await context.close();
   }
-  for (const standalone of [false, true]) {
+  for (const standalone of metrixOnly ? [] : [false, true]) {
     const { context, page, writes, errors } = await fixture({ standalone });
     await page.goto(origin + '/platform/organization-settings', { waitUntil: 'domcontentloaded', timeout: 60000 });
     await expect(page.getByRole('heading', { name: 'Organization Settings', exact: true })).toBeVisible();
-    const overview = page.getByLabel('Organization settings overview');
+    const overview = page.locator('[aria-label="Organization settings overview"]:visible');
     await expect(overview.getByRole('link', { name: /Organization profile/ })).toBeVisible();
     await overview.locator('summary').filter({ hasText: 'Organization' }).click();
     await expect(overview.getByRole('link', { name: /Organization profile/ })).toBeHidden();
     await overview.locator('summary').filter({ hasText: 'Organization' }).click();
-    await expect(page.getByRole('tablist', { name: 'Organization settings sections' })).toHaveCount(0);
+    await expect(page.getByRole('tablist', { name: 'Organization settings sections' })).toBeVisible();
     await expect(overview.getByRole('link', { name: /Public Site/ })).toHaveCount(standalone ? 0 : 1);
     await expect(overview.getByRole('link', { name: /^Subscription/ })).toHaveCount(standalone ? 0 : 1);
     const governance = overview.locator('details').filter({ has: page.locator('summary', { hasText: 'Governance and maintenance' }) });
@@ -125,7 +131,7 @@ try {
     await overview.getByRole('link', { name: /Organization profile/ }).click();
     await expect(page.getByRole('heading', { name: 'Organization profile', exact: true })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Profile', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('tab', { name: 'Subscription', exact: true })).toHaveCount(0);
+    if (standalone) await expect(page.getByRole('tab', { name: 'Subscription', exact: true })).toHaveCount(0);
     await page.locator('input[value="Demo Organization"]').fill('Updated Organization');
     await expect(page.getByRole('button', { name: 'Save Profile', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Save Profile', exact: true }).click();
@@ -141,6 +147,12 @@ try {
     await page.getByRole('link', { name: 'Organization Settings', exact: true }).last().click();
     await expect(page.getByRole('button', { name: 'New Organization', exact: true })).toHaveCount(standalone ? 0 : 1);
     if (standalone) {
+      await page.goto(origin + '/platform/organization-settings?section=branding', {waitUntil:'domcontentloaded',timeout:60000});
+      await expect(page.getByRole('heading',{name:'Branding',exact:true})).toBeVisible();
+      await expect(page.locator('input[value="Demo Organization"]').last()).toBeVisible();
+      assert.doesNotMatch(await page.locator('body').innerText(), /Siakora Labs|SL[- ]?ERP|SaaS Platform Identity/i);
+      assert.doesNotMatch(await page.title(), /Siakora Labs|SL[- ]?ERP/i);
+      await page.getByRole('link',{name:'Organization Settings',exact:true}).last().click();
       await expect(page.locator('aside').getByRole('link', { name: 'Tenants', exact: true })).toHaveCount(0);
       await page.goto(origin + '/platform/tenants', { waitUntil: 'domcontentloaded', timeout: 60000 });
       await expect(page).toHaveURL(/\/platform\/organization-settings$/);
@@ -182,11 +194,93 @@ try {
     await context.close();
   }
   {
+    const {context,page,writes,errors}=await fixture({tenantAdmin:true});
+    const completed={id:50,status:'Completed',approval_status:false,payment_required:true,payment_status:'Pending',payment_mode:'Cash',weight_type:'Second Weight',vehicle_plate:'KDA101A',charge:'500.00'};
+    let paid=false, attempts=0;
+    await context.route('**/api/commercial-weighbridge/transactions/50/', route=>route.fulfill({json:{...completed,payment_status:paid?'Paid':'Pending'}}));
+    await context.route('**/api/commercial-weighbridge/transactions/50/receive-payment/',route=>{
+      attempts++;
+      if(attempts===1)return route.fulfill({status:400,json:{detail:['Payment reference could not be verified.']}});
+      paid=true;return route.fulfill({json:{payment_status:'Paid',message:'Payment recorded.'}});
+    });
+    await page.goto(origin+'/weighbridge/transactions/50',{waitUntil:'domcontentloaded',timeout:60000});
+    await page.getByRole('button',{name:'Receive Payment',exact:true}).click();
+    await page.getByRole('button',{name:'Confirm Payment',exact:true}).click();
+    await expect(page.getByText('Payment reference could not be verified.',{exact:true}).first()).toBeVisible();
+    await page.getByRole('button',{name:'Confirm Payment',exact:true}).click();
+    await expect(page.getByRole('button',{name:'Receive Payment',exact:true})).toHaveCount(0);
+    assert.equal(attempts,2);assert.deepEqual(errors,[]);await context.close();
+  }
+  {
     const { context, page } = await fixture({ readOnly: true });
     await page.goto(origin + '/weighbridge/vehicles', { waitUntil: 'domcontentloaded', timeout: 60000 });
     await expect(page.getByText('KDA101A', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Edit vehicle KDA101A', exact: true })).toHaveCount(0);
     await context.close();
   }
-  console.log('PASS standalone and SaaS login, marketing guards, settings overview/back/save/mobile, permitted vehicle edit and approval/payment flow.');
+  if (metrixUi) {
+    const tabCase = await fixture({tenantAdmin:true});
+    await tabCase.page.goto(origin+'/weighbridge/vehicles',{waitUntil:'domcontentloaded',timeout:60000});
+    await tabCase.page.getByRole('button',{name:'Edit vehicle KDA101A',exact:true}).click();
+    await tabCase.page.getByPlaceholder('ABC-1234').fill('DRAFT-101');
+    await tabCase.page.locator('aside a[href="/weighbridge/transactions"]').first().click();
+    const tabs=tabCase.page.getByRole('tablist',{name:'Open workspace tabs',exact:true});
+    await expect(tabs.getByRole('tab')).toHaveCount(3);
+    await tabs.getByRole('tab',{name:/^Vehicles/}).click();
+    await expect(tabCase.page.getByPlaceholder('ABC-1234')).toHaveValue('DRAFT-101');
+    tabCase.page.once('dialog',dialog=>dialog.dismiss());
+    await tabCase.page.getByRole('button',{name:'Close Vehicles',exact:true}).click();
+    await expect(tabs.getByRole('tab')).toHaveCount(3);
+    await expect(tabCase.page.getByPlaceholder('ABC-1234')).toHaveValue('DRAFT-101');
+    assert.deepEqual(tabCase.errors,[]);
+    await tabCase.context.close();
+    console.log('PASS Metrix browser tabs retain an unsaved vehicle form and warn before closing it.');
+
+    for(const [width,height] of [[1366,768],[1440,900],[1920,1080]]) {
+      const {context,page,writes,errors}=await fixture({tenantAdmin:true});
+      await context.addInitScript(()=>sessionStorage.clear());
+      await page.setViewportSize({width,height});
+      const screens=[
+        ['vehicles','/weighbridge/vehicles','Fleet Registry'],
+        ['transactions','/weighbridge/transactions','Transaction Log'],
+        ['settings','/platform/organization-settings','Organization Settings'],
+        ['users','/platform/organization-settings?section=user-management','Users'],
+        ['roles','/platform/organization-settings?section=roles','Roles & Permissions'],
+        ['workflows','/platform/organization-settings?section=workflow-center','Workflow Center'],
+        ['audit','/platform/organization-settings?section=audit-logs','Audit Logs'],
+        ['backups','/platform/organization-settings?section=backups','Backups'],
+      ];
+      for(const [name,route,title] of screens) {
+        await page.goto(origin+route,{waitUntil:'domcontentloaded',timeout:60000});
+        const panel=page.locator('[data-workspace-tab-panel]:visible');
+        await expect(panel.getByRole('heading',{name:title,exact:true}).last()).toBeVisible();
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+        assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).fontSize),'14px');
+        if(['users','roles','workflows','audit','backups'].includes(name)) {
+          const header=panel.locator('.compact-workspace-heading').last();
+          assert.ok((await header.boundingBox()).height<=37);
+          await expect(header.getByRole('button',{name:'Back to Organization Settings',exact:true})).toBeVisible();
+        }
+        await page.screenshot({path:`${output}/${name}-${width}x${height}.png`});
+        uiReports.push({screen:name,width,height,passed:true});
+        if(name==='settings') {
+          const overview=page.getByLabel('Organization settings overview',{exact:true});
+          await expect(overview).toBeVisible();
+          const group=overview.locator('details').first();
+          await group.locator('summary').click();
+          await expect(group).not.toHaveAttribute('open','');
+          await group.locator('summary').click();
+          for(const path of ['users','roles','workflows','audit','backups'])await expect(page.locator(`aside a[href="/platform/${path}"]`)).toHaveCount(0);
+        }
+      }
+      await page.getByRole('button',{name:'Back to Organization Settings',exact:true}).last().click();
+      await expect(page.getByLabel('Organization settings overview',{exact:true})).toBeVisible();
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(writes,[]);
+      await context.close();
+      console.log(`PASS Metrix shared UI at ${width}x${height}: tabs, settings tools, back links, collapsible overview and no overflow.`);
+    }
+    fs.writeFileSync(`${output}/results.json`,JSON.stringify({reports:uiReports,errors:[],writes:[],production_changed:false},null,2));
+  }
+  console.log(metrixOnly ? 'PASS Metrix-compatible vehicle edit, unpaid first-weight approval, completed-ticket collection, readable validation and read-only guards.' : 'PASS standalone and SaaS login, marketing guards, settings overview/back/save/mobile, permitted vehicle edit, approval/payment flow, completed-ticket payment, readable validation and standalone branding.');
 } finally { await browser.close(); }

@@ -7,21 +7,24 @@ export function ERPWorkspacePage({
   description,
   actions,
   primaryAction,
+  tabs,
   children,
 }: {
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
   primaryAction?: ReactNode;
+  tabs?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="space-y-5">
+    <div className="compact-workspace-page space-y-3">
       <ERPPageHeader
         title={title}
         description={description}
         actions={actions}
         primaryAction={primaryAction}
+        tabs={tabs}
       />
       {children}
     </div>

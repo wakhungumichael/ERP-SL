@@ -2,6 +2,8 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 import ts from "typescript";
 import { chromium, expect } from "@playwright/test";
+const base = process.env.UI_TEST_URL || "http://127.0.0.1:5193";
+assert.ok(["localhost", "127.0.0.1"].includes(new URL(base).hostname), "UI checks must target localhost");
 const source = fs.readFileSync(
   "artifacts/erp-ui/src/lib/workspace-tabs.ts",
   "utf8",
@@ -49,7 +51,8 @@ assert.equal(model.tabPath(restored.tabs[1]), "/sales/customers/1");
 assert.equal(model.workspacePath("https://bad.test"), "/home");
 assert.equal(model.workspacePath("/login/tenant"), "/home");
 console.log("PASS workspace state, history, pinned Home, corrupt restore");
-fs.mkdirSync("tmp/workspace-ui", { recursive: true });
+const artifactDir = process.env.UI_TEST_OUTPUT || "tmp/workspace-ui";
+fs.mkdirSync(artifactDir, { recursive: true });
 const browserLibraries =
   process.cwd() + "/tmp/workspace-ui/linux-libs/usr/lib/x86_64-linux-gnu";
 if (fs.existsSync(browserLibraries))
@@ -59,6 +62,8 @@ if (fs.existsSync(browserLibraries))
 const browser = await chromium.launch({ headless: true, ...(process.env.UI_TEST_BROWSER ? { channel: process.env.UI_TEST_BROWSER } : {}) });
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1000 },
+  ignoreHTTPSErrors: new URL(base).protocol === 'https:',
+  serviceWorkers: 'block',
 });
 // Keep this local UI suite independent of the host's outbound font access.
 await context.route("https://fonts.googleapis.com/**", (route) => route.fulfill({status:200,contentType:"text/css",body:""}));
@@ -253,7 +258,6 @@ page.on("console", (message) => {
   if (message.type() === "error") consoleErrors.push(message.text());
 });
 page.setDefaultTimeout(15000);
-const base = process.env.UI_TEST_URL || "http://127.0.0.1:5193";
 const active = () => page.locator("[data-workspace-tab-panel]:visible");
 try {
   await page.goto(base + "/home", {
@@ -261,20 +265,20 @@ try {
     timeout: 60000,
   });
   await page.getByRole("heading", { name: "Welcome, UI" }).waitFor();
-  await page.screenshot({ path: "tmp/workspace-ui/home-desktop.png" });
+  await page.screenshot({ path: `${artifactDir}/home-desktop.png` });
   await page.locator('aside a[href="/sales/customers"]').first().click();
   await expect(page.locator('aside a[href="/sales/customers"]').first()).toHaveAttribute('aria-current', 'page');
   await active()
     .getByRole("heading", { name: "Customers", exact: true })
     .waitFor();
   await active().getByText("Customer 02", { exact: true }).waitFor();
-  await page.screenshot({ path: "tmp/workspace-ui/customers-desktop.png" });
+  await page.screenshot({ path: `${artifactDir}/customers-desktop.png` });
   assert.equal(await active().locator("[data-erp-table-toolbar]").count(), 1);
   const toolbar = () =>
     active().getByRole("toolbar", { name: "Table controls" });
   assert.equal(
     await toolbar().evaluate((el) => getComputedStyle(el).backgroundColor),
-    "rgb(37, 99, 235)",
+    "rgb(255, 255, 255)",
   );
   const geometry = await toolbar().evaluate((el) => ({
     height: el.clientHeight,
@@ -312,7 +316,7 @@ try {
     .getByRole("region", { name: "Edit Customer", exact: true })
     .waitFor();
   assert.equal(await page.getByRole("dialog").count(), 0);
-  await page.screenshot({ path: "tmp/workspace-ui/customer-edit-desktop.png" });
+  await page.screenshot({ path: `${artifactDir}/customer-edit-desktop.png` });
   await active()
     .getByRole("button", { name: "Back", exact: true })
     .click();
@@ -377,20 +381,15 @@ try {
   await expect(
     active().getByRole("columnheader", { name: "Email", exact: true }),
   ).toBeHidden();
-  const csv = await active()
-    .locator("table")
-    .evaluate(async (el) => {
-      const { tableTextRows, toCsv } = await import("/src/lib/table-tools.ts");
-      return toCsv(tableTextRows(el, [2]));
-    });
-  assert.ok(csv.includes("'=Formula test"));
-  assert.ok(!csv.includes("@example.test"));
   const downloadPromise = page.waitForEvent("download");
   await toolbar()
     .getByRole("button", { name: "Export displayed rows", exact: true })
     .click();
   const download = await downloadPromise;
   assert.equal(download.suggestedFilename(), "displayed-records.csv");
+  const csv = fs.readFileSync(await download.path(), "utf8");
+  assert.ok(csv.includes("'=Formula test"));
+  assert.ok(!csv.includes("@example.test"));
   await toolbar()
     .getByRole("button", { name: "Print displayed rows", exact: true })
     .click();
@@ -427,7 +426,7 @@ try {
       .allTextContents(),
     ["Home", "Customers"],
   );
-  await page.reload();
+  await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
   await expect(
     active().getByRole("heading", { name: "Customers", exact: true }),
   ).toBeVisible();
@@ -439,7 +438,7 @@ try {
   await expect(
     toolbar().getByRole("button", { name: "Filters", exact: true }),
   ).toBeVisible();
-  await page.screenshot({ path: "tmp/workspace-ui/customers-mobile.png" });
+  await page.screenshot({ path: `${artifactDir}/customers-mobile.png` });
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -458,7 +457,7 @@ try {
   await toolbar().getByRole("button", { name: "More table tools" }).click();
   await page.getByRole("button", { name: "New Customer", exact: true }).click();
   await expect(page.locator(".erp-toolbar-overflow-panel")).toBeHidden();
-  await page.screenshot({ path: "tmp/workspace-ui/customer-new-mobile.png" });
+  await page.screenshot({ path: `${artifactDir}/customer-new-mobile.png` });
   assert.ok(
     await record().evaluate(
       (el) => el.getBoundingClientRect().width <= innerWidth,
@@ -477,7 +476,7 @@ try {
     await page.locator("[data-workspace-window-tabs] [role=tab]").count(),
     1,
   );
-  await page.screenshot({ path: "tmp/workspace-ui/home-mobile.png" });
+  await page.screenshot({ path: `${artifactDir}/home-mobile.png` });
   await page.setViewportSize({ width: 1440, height: 1000 });
   const routes = [
     "/projects/tasks",
@@ -527,7 +526,7 @@ try {
         active().getByRole("heading", { name: "Filters and sorting" }),
       ).toBeVisible();
       await filters.click();
-      await page.screenshot({ path: "tmp/workspace-ui/tasks-desktop.png" });
+      await page.screenshot({ path: `${artifactDir}/tasks-desktop.png` });
     }
     if (route === "/payments/invoices") {
       await expect(
@@ -535,7 +534,7 @@ try {
           .getByRole("toolbar")
           .getByRole("button", { name: "New Invoice", exact: true }),
       ).toBeVisible();
-      await page.screenshot({ path: "tmp/workspace-ui/invoices-desktop.png" });
+      await page.screenshot({ path: `${artifactDir}/invoices-desktop.png` });
     }
     if (route === "/weighbridge/transactions") {
       await expect(active().locator("[data-erp-pagination]")).toHaveCount(1);
@@ -545,7 +544,7 @@ try {
           .getByRole("button", { name: "Bulk actions (0)", exact: true }),
       ).toBeVisible();
       await page.screenshot({
-        path: "tmp/workspace-ui/transactions-desktop.png",
+        path: `${artifactDir}/transactions-desktop.png`,
       });
     }
     const heading = active().getByRole("heading", {level:1}).first();
@@ -558,9 +557,12 @@ try {
       assert.ok(await frame.evaluate((node)=>node.scrollHeight<=node.clientHeight+1), "No inner table scroll: " + route);
     console.log("PASS module", route);
   }
-  const access = await page.evaluate(async () => {
-    const { evaluateWorkspaceRouteAccess } =
-      await import("/src/lib/workspace-access.ts");
+  const accessSourceRoot = process.env.UI_TEST_SOURCE_ROOT || 'artifacts/erp-ui/src';
+  const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(ts.transpile(source, {module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022})).toString('base64');
+  const permissionsUrl = moduleUrl(fs.readFileSync(accessSourceRoot+'/lib/permission-access.ts','utf8'));
+  const accessUrl = moduleUrl(fs.readFileSync(accessSourceRoot+'/lib/workspace-access.ts','utf8').replace("'@/lib/permission-access'", JSON.stringify(permissionsUrl)));
+  const access = await page.evaluate(async (accessUrl) => {
+    const { evaluateWorkspaceRouteAccess } = await import(accessUrl);
     return {
       home: evaluateWorkspaceRouteAccess({
         path: "/home",
@@ -583,7 +585,7 @@ try {
         permissions: [],
       }),
     };
-  });
+  }, accessUrl);
   assert.equal(access.home.allowed, true);
   assert.equal(access.customers.allowed, false);
   assert.equal(access.module.allowed, false);
@@ -594,15 +596,15 @@ try {
     "PASS toolbar branding/layout, search/filter, bottom pagination, page forms, draft preservation, save, tab close/reorder/restore, CSV/print/columns, desktop/mobile",
   );
 } catch (error) {
-  await page.screenshot({ path: "tmp/workspace-ui/failure.png" });
+  await page.screenshot({ path: `${artifactDir}/failure.png` });
   fs.writeFileSync(
-    "tmp/workspace-ui/failure.txt",
+    `${artifactDir}/failure.txt`,
     await page.locator("body").innerText(),
   );
   throw error;
 } finally {
   fs.writeFileSync(
-    "tmp/workspace-ui/test-requests.json",
+    `${artifactDir}/test-requests.json`,
     JSON.stringify(requests, null, 2),
   );
   await browser.close();

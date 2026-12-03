@@ -1,12 +1,12 @@
+import { CompactWorkspaceTabs, CompactWorkspaceToolbar, WorkspaceIconButton, WorkspaceTableTools, WorkspaceToolSeparator } from '@/components/erp/workspace/compact-workspace';
 import { useWorkspaceTab } from "@/context/workspace-context";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useSearch } from "wouter";
 import { ListingPagination } from "@/components/erp/listing/pagination";
 import { useDebounced } from "./experience";
-import { Plus, Pencil, Settings2, FolderTree, Layers, ListChecks, FileClock, Hash, ScanLine, Plug, ArrowLeft } from "lucide-react";
+import { Plus, Pencil, Settings2, FolderTree, Layers, ListChecks, FileClock, Hash, ScanLine, Plug, ArrowLeft, List } from "lucide-react";
 import { ERPListingScope } from "@/components/erp/listing/listing-scope";
-import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import { ERPDataTable } from "@/components/erp/listing/data-table";
 import { ERPPanel } from "@/components/erp/workspace/workspace-ui";
 import { Link } from "wouter";
@@ -168,7 +168,7 @@ const sections: Array<{ kind?: string; href?: string; title: string; description
 const sectionTitle = (kind: string) => sections.find((section) => section.kind === kind)?.title || "Configurations";
 export default function RecordsConfiguration() {
   const isActive = useWorkspaceTab()?.active !== false;
-  const { user, token } = useAuth();
+  const { user, token, role } = useAuth();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const query = useRecords<Configuration>(
@@ -451,13 +451,15 @@ export default function RecordsConfiguration() {
       <div className="records-workspace records-repository records-config min-w-0 space-y-4">
         <ERPWorkspacePage
           title={sectionTitle(kind)}
-          primaryAction={
-            kind !== "landing" ? <Button onClick={() => edit()}>
-              <Plus className="mr-2 h-4 w-4" />
-              {kind === "numbering" ? "Add rule" : "Add entry"}
-            </Button> : undefined
-          }
+          tabs={<CompactWorkspaceTabs label="Configuration sections" value={kind} onChange={value => { const section = sections.find(item => item.kind === value); navigate(section?.href || '/records/configuration'+(value !== 'landing' ? '?kind='+value : '')); }} items={[{value:'landing',label:'Overview'},...sections.filter(item => item.kind).map(item => ({value:item.kind!,label:item.title}))]} />}
+
         >
+          <CompactWorkspaceToolbar label="Configuration controls" actions={<WorkspaceTableTools columns={kind !== 'landing' && !(kind === 'classifications' && showTree)} allowExport={kind !== 'landing' && !(kind === 'classifications' && showTree) && (role === 'superadmin' || role === 'tenant_admin')} allowPrint={kind !== 'landing' && !(kind === 'classifications' && showTree) && (role === 'superadmin' || role === 'tenant_admin')} onRefresh={() => { void queryClient.invalidateQueries({type:'active'}); }} />}>
+            {kind !== 'landing' && <WorkspaceIconButton label={kind === 'numbering' ? 'Add rule' : 'Add entry'} onClick={() => edit()}><Plus aria-hidden="true" /></WorkspaceIconButton>}
+            {kind === 'classifications' && <WorkspaceIconButton label={showTree ? 'List view' : 'File plan view'} onClick={() => setShowTree(!showTree)}>{showTree ? <List aria-hidden="true" /> : <FolderTree aria-hidden="true" />}</WorkspaceIconButton>}
+            {kind !== 'landing' && <WorkspaceToolSeparator />}
+            {kind !== 'landing' && !(kind === 'classifications' && showTree) && <div className="compact-workspace-search"><Input aria-label="Search configuration" placeholder="Search configuration..." value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></div>}
+          </CompactWorkspaceToolbar>
           {kind === "landing" ? (
             <div className="records-config-cards" aria-label="Configuration areas">
               {sections.map(({ kind: key, href, title, description, icon: Icon }) => (
@@ -468,9 +470,7 @@ export default function RecordsConfiguration() {
               ))}
             </div>
           ) : <>
-          <Button asChild variant="ghost" className="records-config-back"><Link href="/records/configuration"><ArrowLeft className="mr-2 h-4 w-4" /> Configurations</Link></Button>
           {kind === "classifications" && <>
-            <Button variant="outline" onClick={() => setShowTree(!showTree)}>{showTree ? "List view" : "File plan view"}</Button>
             {showTree && <div className="records-config-tree-layout">
               <FilePlanExplorer selected={selectedClassification} choose={setSelectedClassification} presentation="configuration" />
               <section className="records-config-tree-summary" aria-label="Selected classification">
@@ -542,19 +542,6 @@ export default function RecordsConfiguration() {
             )}
           </details>}
           {(kind !== "classifications" || !showTree) && <>
-          <ERPFilterBar
-            searchSlot={
-              <Input
-                aria-label="Search configuration"
-                placeholder="Search configuration..."
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-              />
-            }
-          />
           {query.isError && (
             <p
               role="alert"

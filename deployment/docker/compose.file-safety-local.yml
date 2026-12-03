@@ -1,0 +1,10 @@
+# Windows/Python development: scanner remains on loopback, separate from Office.
+services:
+  file-safety:
+    image: clamav/clamav:1.4
+    restart: unless-stopped
+    mem_limit: 4g
+    ports: ["127.0.0.1:3310:3310"]
+    volumes: ["definitions:/var/lib/clamav"]
+volumes:
+  definitions:

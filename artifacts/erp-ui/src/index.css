@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 @import 'tailwindcss';
 @import 'tw-animate-css';
+@import './components/erp/workspace/compact-workspace.css';
 @plugin "@tailwindcss/typography";
 
 @custom-variant dark (&:is(.dark *));
@@ -123,6 +124,10 @@
 }
 
 @layer base {
+  html {
+    /* Compact application scale; percentages still respect the browser's text preference. */
+    font-size: 87.5%;
+  }
   * {
     @apply border-border;
   }
@@ -141,6 +146,31 @@
     content: ' *';
     color: hsl(var(--destructive));
   }
+}
+
+/* Login stays usable on short desktop viewports without reducing browser zoom. */
+.compact-login-card {
+  max-width: 360px;
+  padding: 24px;
+  border-radius: 20px;
+}
+.compact-login-card .compact-login-brand { height: 64px; }
+.compact-login-card .compact-login-title { font-size: 20px; line-height: 28px; font-weight: 600; }
+.compact-login-card .compact-login-form { margin-top: 20px; }
+.compact-login-card .compact-login-form label {
+  font-size: 12px; font-weight: 500; letter-spacing: normal; text-transform: none;
+}
+.compact-login-card .compact-login-form input {
+  height: 36px; border-radius: 6px; font-size: 14px; font-family: inherit;
+}
+.compact-login-card .compact-login-form button[type="submit"] {
+  height: 36px; border-radius: 6px; font-size: 13px;
+  font-weight: 600; letter-spacing: .02em; text-transform: none;
+}
+@media (max-width: 640px) {
+  .compact-login-card { padding: 20px; }
+  .compact-login-card .compact-login-form input { font-size: 16px; height: 44px; }
+  .compact-login-card .compact-login-form button[type="submit"] { height: 44px; }
 }
 
 @layer utilities {

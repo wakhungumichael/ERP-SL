@@ -22,6 +22,21 @@ const read = (name) => fs.readFileSync(path.join(root, name), "utf8");
 const normalize = (name) => name.replaceAll("\\", "/");
 const json = (value) => JSON.stringify(value, null, 2) + "\n";
 
+/** Stylesheets participate in the same dependency closure as JS/TS imports. */
+export function stylesheetDependencies(source) {
+  const css = source.replace(/\/\*[\s\S]*?\*\//g, "");
+  const dependencies = new Set();
+  for (const match of css.matchAll(/@import\s+(['"])([^'"]+)\1/g))
+    dependencies.add(match[2]);
+  for (const match of css.matchAll(
+    /url\(\s*(?:"([^"]+)"|'([^']+)'|([^\s)]+))\s*\)/g,
+  ))
+    dependencies.add(match[1] || match[2] || match[3]);
+  return [...dependencies]
+    .map((value) => value.split(/[?#]/)[0])
+    .filter(Boolean);
+}
+
 export function resolveProfile(name, catalog = manifest) {
   const profile = catalog.profiles[name];
   if (!profile) throw new Error(`Unknown product profile: ${name}`);
@@ -391,7 +406,12 @@ export function exportProduct(
   }
   put(
     "backend/SL_ERP/distribution.json",
-    json({ profile: profile.id, license_required: true, migration_family: profile.migration_family, release }),
+    json({
+      profile: profile.id,
+      license_required: true,
+      migration_family: profile.migration_family,
+      release,
+    }),
   );
   put(
     "backend/SL_ERP/products.json",
@@ -492,7 +512,15 @@ export function exportProduct(
       }
       walk(file);
       put(name, source);
-    } else copy(name);
+    } else {
+      if (name.endsWith(".css")) {
+        for (const specifier of stylesheetDependencies(source)) {
+          const dependency = resolveImport(name, specifier);
+          if (dependency) queued.push(dependency);
+        }
+      }
+      copy(name);
+    }
   }
   const api = sliceDeclarations("lib/api-client-react/src/generated/api.ts", [
     ...clientSymbols,
@@ -571,6 +599,7 @@ export function exportProduct(
     copy(`artifacts/erp-ui/public/${name}`);
   copy("deployment/products/compose.yml");
   copy("deployment/products/compose.onlyoffice.yml");
+  copy("deployment/products/compose.file-safety.yml");
   copy("deployment/products/onlyoffice.env.example");
   copy("deployment/products/backend.Dockerfile");
   copy("deployment/products/frontend.Dockerfile");

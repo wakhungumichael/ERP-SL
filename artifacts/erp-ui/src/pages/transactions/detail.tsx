@@ -1,3 +1,4 @@
+import { readPaymentResponse } from "@/lib/payment-response";
 import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useEffect, useState } from 'react';
@@ -249,8 +250,7 @@ function ReceivePaymentDialog({ open, onOpenChange, transactionId, token, onSucc
         headers: { Authorization: `Token ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ method, reference, payment_received_at: receivedAt ? new Date(receivedAt).toISOString() : undefined }),
       });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body?.error ?? res.statusText);
+      const body = await readPaymentResponse(res);
       toast({ title: 'Payment updated', description: body?.message ?? 'Transaction payment updated.' });
       onSuccess(body.invoice_id ?? null);
       onOpenChange(false);

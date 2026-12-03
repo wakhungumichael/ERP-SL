@@ -38,7 +38,7 @@ secret = secrets.token_urlsafe(48)
 env_file.parent.mkdir(parents=True, exist_ok=True)
 with env_file.open('a', encoding='utf-8') as env:
     env.write('\n# Local-only Office development; use trusted certificates for shared deployments.\n')
-    env.write('RECORDS_PUBLIC_URL=https://localhost:5174\n')
+    env.write('RECORDS_PUBLIC_URL=https://localhost:5173\n')
     env.write('RECORDS_ONLYOFFICE_URL=https://localhost:8443\n')
     env.write('RECORDS_ONLYOFFICE_JWT_SECRET=' + secret + '\n')
     env.write('RECORDS_ONLYOFFICE_CA_CERT=' + cert_path.as_posix() + '\n')

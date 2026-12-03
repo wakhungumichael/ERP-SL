@@ -5,6 +5,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { useAuth } from "@/context/use-auth";
 import { Button } from "@/components/ui/button";
+import { WorkspaceIconButton } from '@/components/erp/workspace/compact-workspace';
+import { Files } from 'lucide-react';
 import { Input } from "@/components/ui/input";
 import {
   Dialog,
@@ -38,7 +40,7 @@ type IntakeFile = {
   error?: string;
 };
 
-export function BatchCapture() {
+export function BatchCapture({ iconOnly = false }: { iconOnly?: boolean } = {}) {
   const isActive = useWorkspaceTab()?.active !== false;
   const { token } = useAuth();
   const client = useQueryClient();
@@ -133,9 +135,9 @@ export function BatchCapture() {
   }
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
+      {iconOnly ? <WorkspaceIconButton label="Bulk upload" onClick={() => setOpen(true)}><Files aria-hidden="true" /></WorkspaceIconButton> : <Button variant="outline" onClick={() => setOpen(true)}>
         Add multiple documents
-      </Button>
+      </Button>}
       <Dialog
         dirtyTracking="caller"
         open={open && isActive}

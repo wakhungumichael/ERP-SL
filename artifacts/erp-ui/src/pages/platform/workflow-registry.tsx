@@ -1,10 +1,8 @@
-import { ERPPageTitle } from "@/components/erp/workspace/page-title";
+import { ERPPageHeader } from "@/components/erp/workspace/workspace-ui";
 import { SearchChoice } from "@/pages/records/experience";
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import {
   ERPListingScope,
-  ERPListingActions,
-  ERPToolbarDock,
 } from "@/components/erp/listing/listing-scope";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useMemo, useState } from "react";
@@ -717,26 +715,8 @@ export default function WorkflowRegistry() {
   return (
     <ERPListingScope>
       {
-        <div className="space-y-5 p-6">
-          <div className="flex flex-col gap-4 border-b pb-5 md:flex-row md:items-end md:justify-between">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[.16em] text-primary">
-                <Workflow className="h-4 w-4" /> Platform Administration
-              </div>
-              <ERPPageTitle className="mt-1 text-3xl font-semibold">Workflow Center</ERPPageTitle>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Configure reusable approval routes for ERP documents and
-                activate forwarding from supported record pages.
-              </p>
-            </div>
-            <ERPListingActions>
-              <Button onClick={beginNew}>
-                <Plus className="mr-2 h-4 w-4" />
-                New Workflow
-              </Button>
-            </ERPListingActions>
-          </div>
-          <ERPToolbarDock />
+        <div className="space-y-3">
+          <ERPPageHeader title="Workflow Center" description="Configure reusable approval routes and activate forwarding from supported record pages." actions={<Button onClick={beginNew}><Plus className="mr-2 h-4 w-4" />New Workflow</Button>} />
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {[
               ["Total Workflows", counts.total],

@@ -58,6 +58,8 @@ The [administrator user manual](SAAS_PRODUCT_USER_MANUAL.docx) describes selecti
 
 An operator selects the `edrms` profile and runs the packaging command. The result is a clean source ZIP with an exact file inventory and installation instructions. The generated distribution defaults to its own profile and rejects unrecognized profiles. Backend validation uses a separate database and document storage; frontend validation rejects application imports from the master tree. Other individual product profiles still need their dependency and migration acceptance before distribution is enabled.
 
+Frontend dependency selection follows local stylesheet imports and asset URLs as well as TypeScript/React imports. Shared UI changes therefore carry their required CSS into the standalone export. Run `node scripts/export-product.test.mjs` after changing shared UI dependencies, then generate a fresh verified package; a successful build of the full ERP alone does not verify the selected standalone source.
+
 Release branches can still be useful for a supported version. A standalone source delivery should be a new export or a separate repository with a clean initial history; it must not expose past commits containing the full ERP. Keep credentials and client data outside every source distribution.
 
 ## Present status

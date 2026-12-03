@@ -1,3 +1,7 @@
+import { WorkspacePageNavigation } from "@/components/erp/workspace/workspace-ui";
+import { workspaceDisplayName } from "@/lib/system-labels";
+import { CompactWorkspaceTabs, CompactWorkspaceToolbar, WorkspaceIconButton, WorkspaceTableTools } from '@/components/erp/workspace/compact-workspace';
+import { useLocation } from 'wouter';
 import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { DOCUMENT_DEFAULT_FIELDS, OrganizationDocumentSettings } from '@/components/documents/organization-document-settings';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
@@ -1967,6 +1971,7 @@ export default function OrganizationSettings() {
     ?? memberships.find(membership => membership.tenant === organizationId);
   const selectedMembershipId = selectedMembership ? String(selectedMembership.id) : '';
   const selectedOrganizationName = selectedMembership?.organization_name ?? selectedMembership?.tenant_name ?? tenant.name ?? 'Choose an organization';
+  const [, navigateSettings] = useLocation();
   const settingsSections = ORGANIZATION_SETTINGS_SECTIONS.filter(section => (section.value !== 'public-site' || canManagePublicSite) && (!IS_STANDALONE || !['subscription', 'billing'].includes(section.value)));
   const currentSection = settingsSections.find(section => section.value === settingsSection);
 
@@ -1991,6 +1996,7 @@ export default function OrganizationSettings() {
     const normalizeLegacyPort465 = portUsesImplicitSsl && source?.smtp_use_tls !== false;
     return ({
     ...source,
+    workspace_name: workspaceDisplayName(source?.workspace_name, tenant?.name),
     smtp_use_ssl: Boolean(source?.smtp_use_ssl || normalizeLegacyPort465),
     smtp_use_tls: normalizeLegacyPort465 ? false : (source?.smtp_use_tls ?? true),
     login_page_config: {
@@ -2449,21 +2455,30 @@ export default function OrganizationSettings() {
   };
   if (toolPages[settingsSection]) {
     const accessPage = settingsSection === 'users' || settingsSection === 'roles';
-    return <div className="min-w-0 space-y-4">
-      <Button asChild variant="ghost" className="gap-2"><Link href={accessPage ? '/platform/organization-settings?section=user-management' : '/platform/organization-settings'}><ArrowLeft className="h-4 w-4" />{accessPage ? 'User management' : 'Organization Settings'}</Link></Button>
-      {toolPages[settingsSection]}
-    </div>;
+    const backLabel = accessPage ? 'User management' : 'Organization Settings';
+    const backHref = accessPage ? '/platform/organization-settings?section=user-management' : '/platform/organization-settings';
+    const toolTabs = accessPage
+      ? [{value:'user-management',label:'Overview'},{value:'users',label:'Users'},{value:'roles',label:'Roles and permissions'}]
+      : [{value:'',label:'Overview'},...settingsSections.filter(section => !['users','roles'].includes(section.value)).map(section => ({value:section.value,label:section.label}))];
+    return <WorkspacePageNavigation.Provider value={{
+      tabs: <CompactWorkspaceTabs label={accessPage ? 'User management sections' : 'Organization settings sections'} value={settingsSection} items={toolTabs} onChange={value => navigateSettings('/platform/organization-settings'+(value ? '?section='+value : ''))} />,
+      backAction: <WorkspaceIconButton label={backLabel} asChild><Link href={backHref}><ArrowLeft aria-hidden="true" /></Link></WorkspaceIconButton>,
+    }}><div className="min-w-0 space-y-3 organization-settings-tool">{toolPages[settingsSection]}</div></WorkspacePageNavigation.Provider>;
   }
 
   return (
     <ERPWorkspacePage
       title={currentSection?.label || 'Organization Settings'}
-      description={currentSection ? `${selectedOrganizationName} · ${SETTINGS_DESCRIPTIONS[currentSection.value]}` : 'Choose an area to manage organization settings.'}
-      actions={!IS_STANDALONE && !currentSection ? <Button onClick={() => setOrganizationDialogOpen(true)}><Plus className="mr-2 h-4 w-4" /> New Organization</Button> : undefined}
-    >
-      {currentSection && <Button asChild variant="ghost" className="gap-2"><Link href="/platform/organization-settings"><ArrowLeft className="h-4 w-4" /> Organization Settings</Link></Button>}
+      tabs={<CompactWorkspaceTabs label="Organization settings sections" value={settingsSection} onChange={value => navigateSettings('/platform/organization-settings'+(value ? '?section='+value : ''))} items={[{value:'',label:'Overview'},...settingsSections.filter(section => !['users','roles'].includes(section.value)).map(section => ({value:section.value,label:section.label}))]} />}
 
-      <div className="min-w-0 rounded-xl border border-border/80 bg-card p-4 shadow-sm sm:p-5 lg:p-6">
+      description={currentSection ? `${selectedOrganizationName} · ${SETTINGS_DESCRIPTIONS[currentSection.value]}` : 'Choose an area to manage organization settings.'}
+    >
+      <CompactWorkspaceToolbar label="Organization settings controls" actions={<WorkspaceTableTools columns={false} onRefresh={() => { void qc.invalidateQueries({type:'active'}); }} />}>
+        {!IS_STANDALONE && !currentSection && <WorkspaceIconButton label="New Organization" onClick={() => setOrganizationDialogOpen(true)}><Plus aria-hidden="true" /></WorkspaceIconButton>}
+        {currentSection && <WorkspaceIconButton label="Organization Settings" asChild><Link href="/platform/organization-settings"><ArrowLeft aria-hidden="true" /></Link></WorkspaceIconButton>}
+      </CompactWorkspaceToolbar>
+
+      <div className="organization-settings-content min-w-0 bg-card">
         {!IS_STANDALONE && !currentSection && <>
         <div className="mb-5 flex min-w-0 flex-col gap-3 rounded-xl border bg-muted/10 p-3 sm:p-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="w-full min-w-0 space-y-1.5 lg:max-w-md">
@@ -2625,13 +2640,13 @@ export default function OrganizationSettings() {
         <SettingsSection active={settingsSection} value="branding">
           {role === 'superadmin' && platformBrandingForm && (
             <Card className="mb-6">
-              <CardHeader><CardTitle className="text-base">Global Print Settings</CardTitle></CardHeader>
+              <CardHeader><CardTitle className="text-base">System print settings</CardTitle></CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex items-start gap-3">
                   <Switch id="global-print-qr" checked={platformBrandingForm.print_qr_codes_enabled !== false} onCheckedChange={value => setPlatformBrandingForm((current: any) => ({ ...current, print_qr_codes_enabled: value }))} />
-                  <div><Label htmlFor="global-print-qr">Include QR codes on printed documents</Label><p className="mt-1 text-sm text-muted-foreground">Applies across all organizations to newly generated payslips, invoices, receipts and reports. QR scans open read-only details without login. Payslip QR pages show only the reference, issuer and pay period.</p></div>
+                  <div><Label htmlFor="global-print-qr">Include QR codes on printed documents</Label><p className="mt-1 text-sm text-muted-foreground">{IS_STANDALONE ? 'Applies to newly generated documents and reports in this installation.' : 'Applies across all organizations to newly generated payslips, invoices, receipts and reports.'} QR scans open read-only details without login. Payslip QR pages show only the reference, issuer and pay period.</p></div>
                 </div>
-                <Button onClick={() => savePrintSettings.mutate()} disabled={savePrintSettings.isPending}>{savePrintSettings.isPending ? 'Saving...' : 'Save Global Print Settings'}</Button>
+                <Button onClick={() => savePrintSettings.mutate()} disabled={savePrintSettings.isPending}>{savePrintSettings.isPending ? 'Saving...' : 'Save print settings'}</Button>
               </CardContent>
             </Card>
           )}
@@ -2754,7 +2769,7 @@ export default function OrganizationSettings() {
                       </div>
                       <div className="grid gap-4 lg:grid-cols-3">
                         {[
-                          { key: 'secondary_color', label: 'Secondary Button Color', fallback: '#e9e6e2', help: 'Secondary buttons throughout the ERP.' },
+                          { key: 'secondary_color', label: 'Secondary Button Color', fallback: '#e9e6e2', help: 'Secondary buttons throughout the system.' },
                           { key: 'accent_color', label: 'Accent Color', fallback: '#ebe7e0', help: 'Menu highlights, selections, and hover backgrounds.' },
                           { key: 'sidebar_color', label: 'Sidebar Color', fallback: '#211e1c', help: 'Navigation sidebar background.' },
                         ].map(({ key, label, fallback, help }) => (

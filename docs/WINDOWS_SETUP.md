@@ -40,7 +40,9 @@ npm run dev:all:reporting
 npm run dev:all:reporting -- --backend-port 8081
 ```
 
-An occupied port blocks startup. To identify its owner before stopping anything, run `Get-NetTCPConnection -LocalPort 8080 -State Listen | Select-Object LocalAddress,LocalPort,OwningProcess`, then `Get-Process -Id <OwningProcess>`. Stop a recognized development server in its original terminal with Ctrl+C, or choose another port as above. A backend exit code alone does not identify why the process ended; check the preceding traceback or Windows termination event.
+The launcher stops existing listeners and their child processes on the selected frontend/backend ports before starting replacements. Other ports and database services remain running. Use `--no-replace` to fail on occupied ports instead, or select different ports for another project. It checks the database and pending migrations first; if source changes added a migration, restart with `node scripts/dev.mjs --migrate`. `pnpm.cmd start`, `.\start.cmd`, and the VS Code **SL-ERP: start** task use the same launcher.
+
+Use the URL printed by the launcher, including `/home`. Without local certificates it is **http://localhost:5173**. If `.local/onlyoffice/data/certs/onlyoffice.crt` and `onlyoffice.key` exist, the launcher automatically uses **https://localhost:5173** and aligns the local Office public/callback origins in the backend process. The existing certificate, secrets and `backend/.env` are preserved. Explicit `VITE_LOCAL_HTTPS_CERT` and `VITE_LOCAL_HTTPS_KEY` override certificate discovery. Close the old port-5174 tab and sign in on the new address; browser sessions are scoped to their origin. A backend exit code alone does not identify why the process ended; check its preceding traceback or Windows termination event.
 
 An HTTP 400 from `/api/records/onlyoffice/health/` with “Configure a valid HTTPS document server origin” means `RECORDS_ONLYOFFICE_URL` is missing or invalid in that Django process. Set it to the HTTPS origin of your document server in `backend/.env`, then restart Django to reload the environment. For the separate local HTTPS setup on ports 5174/8082/8443, follow [local ONLYOFFICE setup](EDRMS_ONLYOFFICE_LOCAL.md).
 
@@ -74,19 +76,19 @@ cd ~/sl-erp
 Follow [LOCAL_SETUP.md](LOCAL_SETUP.md) for initial dependency, environment,
 and database setup inside WSL. Keep existing local `.env` files when resuming work.
 
-From the repository root in Windows PowerShell, run:
+From the repository root in the Ubuntu/WSL terminal, run:
 
-```powershell
-.\start
+```bash
+./start.sh
 ```
 
-This automatically enters the repository's WSL distribution and starts Django
+This uses the WSL Python environment and starts Django
 on port 8080 and Vite on port 5173. Open http://localhost:5173 and keep the
 terminal open. Press **Ctrl+C** to stop the servers started by the launcher.
 
 The launcher loads nvm if needed, checks database connectivity and migrations,
-and reuses recognized servers already running on those ports. Keep your local
-database service running before starting. The launcher does not apply migrations.
+and replaces existing listeners on those two ports. Keep your local database
+service running before starting. Add `--migrate` to apply pending local migrations.
 
 The VS Code task **Tasks: Run Task > SL-ERP: start** runs the same command in
 both Windows and WSL windows.

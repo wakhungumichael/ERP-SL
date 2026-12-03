@@ -1,14 +1,13 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { FolderOpen } from "lucide-react";
+import { CompactWorkspaceTabs, CompactWorkspaceToolbar, WorkspaceIconButton, WorkspaceToolSeparator, WorkspaceTableTools } from '@/components/erp/workspace/compact-workspace';
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
-import { RefreshCw } from "lucide-react";
 import { ERPDataTable } from "@/components/erp/listing/data-table";
-import { ERPListingScope, useListingScope } from "@/components/erp/listing/listing-scope";
+import { ERPListingScope } from "@/components/erp/listing/listing-scope";
 import { ListingPagination } from "@/components/erp/listing/pagination";
 import { ERPWorkspacePage } from "@/components/erp/workspace/workspace-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuCheckboxItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/context/use-auth";
 import { useWorkspaceTab } from "@/context/workspace-context";
 import { QuickInspector } from "./explorer";
@@ -26,15 +25,8 @@ export default function RecordsOverview({ governance = false }: { governance?: b
 }
 
 function GovernanceToolbar({ search, onSearch, refresh }: { search: string; onSearch: (value: string) => void; refresh: () => void }) {
-  const scope = useListingScope();
-  const id = useId();
-  useLayoutEffect(() => { scope?.toolbar(id, true); return () => scope?.toolbar(id, false); }, [id, scope?.toolbar]);
-  const table = scope?.primary;
-  return <div className="records-repository-toolbar" role="toolbar" aria-label="Disposition and holds controls">
-    <div className="records-repository-search"><Input aria-label="Search work queue" placeholder="Search reference or title…" value={search} onChange={(e) => onSearch(e.target.value)} /></div>
-    <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" aria-label="Choose displayed columns">Columns</Button></DropdownMenuTrigger><DropdownMenuContent align="start">{table?.columns.map((label, index) => label && label !== "Actions" ? <DropdownMenuCheckboxItem key={index} checked={!table.hiddenColumns.includes(index)} disabled={!table.hiddenColumns.includes(index) && table.columns.filter((name, i) => name && name !== "Actions" && !table.hiddenColumns.includes(i)).length === 1} onSelect={(event) => event.preventDefault()} onCheckedChange={() => table.toggleColumn(index)}>{label}</DropdownMenuCheckboxItem> : null)}</DropdownMenuContent></DropdownMenu>
-    <Button variant="outline" onClick={refresh} aria-label="Refresh queue"><RefreshCw size={16} aria-hidden="true" /> Refresh</Button>
-  </div>;
+  return <CompactWorkspaceToolbar label="Disposition and holds controls" actions={<WorkspaceTableTools onRefresh={refresh} />}><WorkspaceIconButton label="Open repository" asChild><Link href="/records"><FolderOpen aria-hidden="true" /></Link></WorkspaceIconButton><WorkspaceToolSeparator /><div className="compact-workspace-search"><Input aria-label="Search work queue" placeholder="Search reference or title…" value={search} onChange={event => onSearch(event.target.value)} /></div></CompactWorkspaceToolbar>;
+
 }
 
 function RecordsGovernance() {
@@ -92,13 +84,11 @@ function RecordsGovernance() {
     ]),
   ];
   return <div className={`records-workspace records-repository records-governance ${tab === "history" ? "records-governance-history" : ""} min-w-0 space-y-4`}>
-    <ERPWorkspacePage title="Disposition & holds" primaryAction={<Button asChild variant="outline"><Link href="/records">Open repository</Link></Button>}>
-      <details className="rounded-md border px-3 py-2 text-sm"><summary className="cursor-pointer font-medium">How retention, holds and disposition work</summary><div className="mt-2 space-y-1 text-muted-foreground"><p><strong>Retention due:</strong> Review records when their retention period expires; this is not automatic deletion.</p><p><strong>Archive:</strong> Keep an official record in the repository. Archiving does not transfer it to an external archive.</p><p><strong>Legal hold:</strong> Preserve a record while the hold is active; disposition is blocked until all holds are released.</p><p><strong>Disposition:</strong> An eligible request requires approval by a different authorized officer. Approval blocks retrieval but does not physically destroy stored files.</p></div></details>
-      <Tabs value={tab} onValueChange={(value) => { setTab(value); setPage(1); }} className="records-repository-tabs">
-        <TabsList aria-label="Disposition and holds views"><TabsTrigger value="due">Retention due</TabsTrigger><TabsTrigger value="pending">Awaiting second officer</TabsTrigger><TabsTrigger value="holds">Active legal holds</TabsTrigger><TabsTrigger value="history">Archive & disposition history</TabsTrigger></TabsList>
-      </Tabs>
+    <ERPWorkspacePage tabs={<CompactWorkspaceTabs label="Disposition and holds views" value={tab} onChange={value => { setTab(value); setPage(1); }} items={[{value:'due',label:'Retention due'},{value:'pending',label:'Awaiting second officer'},{value:'holds',label:'Active legal holds'},{value:'history',label:'Archive & disposition history'}]} />} title="Disposition & holds">
+
       <div className="records-repository-workbench">
         <GovernanceToolbar search={search} onSearch={(value) => { setSearch(value); setPage(1); }} refresh={() => { void result.refetch(); }} />
+      <details className="rounded-md border px-3 py-2 text-sm"><summary className="cursor-pointer font-medium">How retention, holds and disposition work</summary><div className="mt-2 space-y-1 text-muted-foreground"><p><strong>Retention due:</strong> Review records when their retention period expires; this is not automatic deletion.</p><p><strong>Archive:</strong> Keep an official record in the repository. Archiving does not transfer it to an external archive.</p><p><strong>Legal hold:</strong> Preserve a record while the hold is active; disposition is blocked until all holds are released.</p><p><strong>Disposition:</strong> An eligible request requires approval by a different authorized officer. Approval blocks retrieval but does not physically destroy stored files.</p></div></details>
         {result.isError && <div role="alert" className="flex flex-wrap items-center gap-3 p-4 text-sm">{result.error.message}<Button variant="outline" onClick={() => result.refetch()}>Retry queue</Button></div>}
         {tab === "history" ? <ERPDataTable server bounded label="Archive and disposition history" rows={history.data?.results || []} loading={history.isLoading} preferenceKey={`records-governance-history:${user?.id}:${user?.organization_id}`} columns={[
           { key: "reference", label: "Reference", render: (e: HistoryEvent) => <Link className="records-repository-reference hover:underline" href={`${documentPath(e.document_id)}&tab=history`}>{e.reference}</Link> },

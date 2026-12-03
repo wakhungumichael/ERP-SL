@@ -14,6 +14,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/context/use-auth';
 import { getWorkspaceHomePath } from '@/lib/workspace-home';
 import { safeReturnPath } from '@/lib/auth-navigation';
+import { contrastText } from '@/lib/tenant-theme';
 import { rememberAppOrganization } from '@/lib/app-branding';
 import { IS_STANDALONE } from '@/lib/product-config';
 import { DEFAULT_PUBLIC_SITE, fetchPublicSiteConfig, getCachedPublicSiteConfig, type PublicSiteConfig } from '@/lib/public-site';
@@ -64,7 +65,7 @@ function LoginInstallPrompt() {
   if (!installEvent || installed || hiddenForVisit) return null;
 
   return (
-    <div className="fixed inset-x-3 bottom-3 z-50 mx-auto flex max-w-md items-center gap-3 rounded-2xl border bg-card p-3 text-card-foreground shadow-xl">
+    <div aria-label="Install workspace" className="mx-auto mt-3 flex w-full max-w-[360px] items-center gap-2 rounded-lg border bg-card p-2 text-card-foreground shadow-sm">
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">Install this workspace</p>
         <p className="text-xs text-muted-foreground">Add it to your device for faster, app-like access.</p>
@@ -201,6 +202,7 @@ export default function Login() {
   const industries: any[] = industriesData?.results ?? industriesData?.data?.results ?? [];
   const plans: any[] = plansData?.results ?? plansData?.data?.results ?? [];
   const brand = site.branding.primary_color ?? '#E85D26';
+  const linkColor = contrastText(brand) === '#000000' ? '#1f2937' : brand;
   const privacyHref = tenantCode ? `/landing/${tenantCode}/privacy` : '/privacy';
   const trimmedName = registerForm.name.trim();
   const trimmedEmail = registerForm.email.trim();
@@ -443,7 +445,7 @@ export default function Login() {
 
   return (
     <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(232,93,38,0.26),_transparent_30%),linear-gradient(180deg,#1c1917_0%,#292524_100%)] text-white">
-      <div className={isOrganizationLogin ? 'flex min-h-screen items-center justify-center px-5 py-8 sm:px-8' : 'mx-auto grid min-h-screen max-w-7xl lg:grid-cols-[1.08fr_0.92fr]'}>
+      <div className={isOrganizationLogin ? 'flex min-h-screen items-center justify-center px-4 py-4' : 'mx-auto grid min-h-screen max-w-7xl lg:grid-cols-[1.08fr_0.92fr]'}>
         {!isOrganizationLogin ? <div className="flex flex-col justify-between px-8 py-10 sm:px-12 lg:px-14">
           <div className="flex items-center">
             <div className="flex items-center">
@@ -498,10 +500,10 @@ export default function Login() {
           </footer>
         </div> : null}
 
-        <div className={isOrganizationLogin ? 'w-full max-w-md' : 'flex items-center justify-center px-8 py-10 sm:px-12 lg:px-14'}>
-          <div className="w-full max-w-md rounded-[32px] border border-white/10 bg-white p-6 text-slate-950 shadow-[0_35px_120px_rgba(0,0,0,0.35)] sm:p-8">
+        <div className={isOrganizationLogin ? 'w-full max-w-[360px]' : 'flex flex-col items-center justify-center px-6 py-6 lg:px-10'}>
+          <div className="compact-login-card w-full border border-white/10 bg-white text-slate-950 shadow-[0_35px_120px_rgba(0,0,0,0.35)]">
             <div className="space-y-5">
-              <div className={`flex h-24 w-full items-center overflow-hidden ${isOrganizationLogin ? 'justify-center' : 'justify-start'}`}>
+              <div className={`compact-login-brand flex w-full items-center overflow-hidden ${isOrganizationLogin ? 'justify-center' : 'justify-start'}`}>
                 {logoUrl ? (
                   <img src={logoUrl} alt={`${site.tenant?.name ?? 'Organization'} logo`} className={`h-full w-full object-contain ${isOrganizationLogin ? 'object-center' : 'object-left'}`} />
                 ) : !isOrganizationLogin ? (
@@ -512,10 +514,10 @@ export default function Login() {
                   <div className="h-12 w-32 animate-pulse rounded-xl bg-slate-100" aria-label="Loading organization branding" />
                 )}
               </div>
-              <h2 className="text-2xl font-black leading-none tracking-tight">Sign in</h2>
+              <h2 className="compact-login-title tracking-tight">Sign in</h2>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+            <form onSubmit={handleSubmit} className="compact-login-form space-y-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-bold uppercase tracking-[0.24em] text-slate-500">Username</label>
                 <Input
@@ -548,7 +550,7 @@ export default function Login() {
                     setForgotPasswordOpen(true);
                   }}
                   className="text-sm font-semibold transition hover:opacity-80"
-                  style={{ color: brand }}
+                  style={{ color: linkColor }}
                 >
                   Forgot password?
                 </button>
@@ -558,7 +560,7 @@ export default function Login() {
                 type="submit"
                 disabled={login.isPending}
                 className="h-12 w-full rounded-full text-sm font-bold uppercase tracking-[0.22em] text-white"
-                style={{ backgroundColor: brand }}
+                style={{ backgroundColor: brand, color: contrastText(brand) }}
               >
                 {login.isPending ? 'Authenticating…' : 'Sign In'}
               </Button>
@@ -573,7 +575,7 @@ export default function Login() {
                 }}
                 disabled={login.isPending}
                 className="rounded-sm text-sm font-semibold underline-offset-4 transition hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-4 disabled:opacity-50"
-                style={{ color: brand }}
+                style={{ color: linkColor }}
               >
                 Sign in to another organization
               </button>
@@ -585,7 +587,7 @@ export default function Login() {
                 type="button"
                 onClick={() => setRegisterOpen(true)}
                 className="font-semibold transition hover:opacity-80"
-                style={{ color: brand }}
+                style={{ color: linkColor }}
               >
                 Create your workspace
               </button>
@@ -609,16 +611,16 @@ export default function Login() {
                 type="button"
                 onClick={() => setLocation(tenantCode ? `/landing/${tenantCode}` : '/landing')}
                 className="mt-4 inline-flex items-center gap-2 text-sm font-bold"
-                style={{ color: brand }}
+                style={{ color: linkColor }}
               >
                 Open Landing Page
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div> : null}
           </div>
+          <LoginInstallPrompt />
         </div>
       </div>
-      <LoginInstallPrompt />
 
       <Dialog open={registerOpen} onOpenChange={(open) => { if (!open && !registerSubmitting && !organizationSubmitting) resetRegisterFlow(); else if (open) setRegisterOpen(true); }}>
         <DialogContent className="h-[100dvh] max-h-[100dvh] max-w-5xl overflow-hidden rounded-none border-0 p-0 md:h-[min(90dvh,800px)] md:max-h-[90dvh] md:rounded-[32px]">

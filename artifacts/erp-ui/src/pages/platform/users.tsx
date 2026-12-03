@@ -1,6 +1,7 @@
-import { ERPPageTitle } from "@/components/erp/workspace/page-title";
+import { ERPPageHeader } from "@/components/erp/workspace/workspace-ui";
+import { WorkspaceIconButton } from "@/components/erp/workspace/compact-workspace";
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
-import { ERPListingScope, ERPListingActions, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
+import { ERPListingScope } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useEffect, useState } from "react";
 import { useAuth } from "@/context/use-auth";
@@ -1216,30 +1217,12 @@ export default function Users({ organizationId, embedded = false }: { organizati
         />
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
-        {!embedded && <div>
-          <ERPPageTitle className="text-2xl font-bold tracking-tight">Users</ERPPageTitle>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Manage platform users and organization access
-          </p>
-        </div>}
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => refetch()}>
-            <RefreshCw className="h-3.5 w-3.5" />
-          </Button>
-          <ERPListingActions><Button
-            size="sm"
-            onClick={() => setShowInvite(true)}
-            className="gap-1.5"
-          >
-            <Plus className="h-3.5 w-3.5" /> Invite User
-          </Button></ERPListingActions>
-        </div>
-      </div>
-<ERPToolbarDock />
+      <ERPPageHeader title={embedded ? undefined : 'Users'} description={embedded ? undefined : 'Manage organization users and access.'} actions={<>
+        <Button size="sm" onClick={() => setShowInvite(true)} className="gap-1.5"><Plus className="h-3.5 w-3.5" /> Invite User</Button>
+      </>} />
 
       {/* Filters */}
-      <ERPFilterBar searchSlot={<div className="relative flex-1 min-w-[200px]">
+      <ERPFilterBar toolsSlot={<WorkspaceIconButton label="Refresh users" onClick={() => refetch()}><RefreshCw aria-hidden="true" /></WorkspaceIconButton>} searchSlot={<div className="relative flex-1 min-w-[200px]">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input
             className="pl-8"

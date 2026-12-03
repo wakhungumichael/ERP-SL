@@ -306,10 +306,6 @@ export default function WorkspaceHome() {
               ) : null}
             </div>
           </section>
-          <section className="rounded-xl border border-dashed bg-primary/5 p-4 text-sm text-muted-foreground">
-            Your Home tab stays open. Use the menu to open modules, drag their
-            tabs to reorder them, or use the tab menu to close workspaces.
-          </section>
         </div>
       </div>
     </div>

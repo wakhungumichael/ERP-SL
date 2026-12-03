@@ -28,7 +28,7 @@ def inspection_blocker(version):
 
 
 def inspect_version(version):
-    report = {"integrity": "pending", "malware": "not_configured", "signature": "not_checked", "checked_at": timezone.now().isoformat()}
+    report = {"integrity": "pending", "malware": "not_configured", "signature": "not_checked" if version.original_name.lower().endswith(".pdf") else "not_applicable", "checked_at": timezone.now().isoformat()}
     try:
         with TemporaryDirectory(prefix="records-inspection-") as directory:
             target = Path(directory) / "document.bin"
@@ -42,7 +42,10 @@ def inspect_version(version):
             else:
                 report["integrity"] = "verified"
                 scanner = getattr(settings, "RECORDS_MALWARE_SCANNER", "")
-                if scanner:
+                if getattr(settings, "RECORDS_CLAMD_HOST", ""):
+                    from .malware import scan_with_clamd
+                    report["malware"] = scan_with_clamd(target)
+                elif scanner:
                     executable = shutil.which(scanner)
                     if not executable:
                         report["malware"] = "failed"

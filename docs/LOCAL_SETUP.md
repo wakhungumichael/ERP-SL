@@ -114,7 +114,9 @@ node scripts/dev.mjs --backend-port 8000 --frontend-port 5175
 node scripts/dev.mjs --dry-run
 ```
 
-Set `DEV_PYTHON` to select another Python executable. Occupied ports cause startup to fail without terminating existing services. If either service fails, the launcher stops the other service and returns a failure exit code. Redis and Celery workers/beat remain separate for background jobs.
+Set `DEV_PYTHON` to select another Python executable. The launcher stops existing listeners and their child processes on its two selected ports before starting replacements. It does not stop other ports or database services. Use `--no-replace` to fail on an occupied port instead, or choose different ports if those listeners belong to another project. Database connectivity and pending migrations are checked before replacing an existing stack; use `--migrate` to apply pending local migrations. If either service fails, the launcher stops the other service and returns a failure exit code. Redis and Celery workers/beat remain separate for background jobs.
+
+`pnpm start`, `./start.sh`, Windows `start.cmd`, and the VS Code **SL-ERP: start** task use this same launcher. Without local TLS material, open **http://localhost:5173**. If the local ONLYOFFICE certificate and key already exist under `.local/onlyoffice/data/certs/`, the launcher uses **https://localhost:5173** automatically and sets the Office public/callback origins to that port in the backend process. It preserves `backend/.env` and the existing certificates/secrets. Explicit `VITE_LOCAL_HTTPS_CERT` and `VITE_LOCAL_HTTPS_KEY` override certificate discovery. Use the printed URL, close the old port-5174 tab, and sign in again if needed.
 
 ### Start the backend separately (optional)
 

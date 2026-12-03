@@ -1,3 +1,4 @@
+import { readPaymentResponse } from "@/lib/payment-response";
 import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { ListingPagination as Pagination } from '@/components/erp/listing/pagination';
 import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
@@ -489,8 +490,7 @@ export default function TransactionsList() {
       headers: { Authorization: `Token ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ method, reference }),
     });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body?.error ?? res.statusText);
+    const body = await readPaymentResponse(res);
     return body;
   }, [token]);
 

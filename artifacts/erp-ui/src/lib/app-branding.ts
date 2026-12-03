@@ -1,3 +1,4 @@
+import { workspaceDisplayName } from "./system-labels";
 /* Copyright (c) 2026 Siakora Labs Limited. */
 import type { PublicSiteConfig } from '@/lib/public-site';
 
@@ -52,7 +53,7 @@ function iconAtSize(source: string, size: number) {
 
 export function applyAppBranding(site: PublicSiteConfig, tenantCode?: string) {
   rememberAppOrganization(tenantCode);
-  const name = site.branding.app_name || site.tenant?.name || site.login_page.title || 'Business Workspace';
+  const name = workspaceDisplayName(site.branding.app_name, site.tenant?.name || site.login_page.title);
   const icon = site.branding.app_icon_url || site.branding.logo_url || '/favicon.svg';
   const color = site.branding.primary_color || '#e85d26';
   document.title = name;

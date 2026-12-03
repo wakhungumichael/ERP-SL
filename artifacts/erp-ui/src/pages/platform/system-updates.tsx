@@ -1,6 +1,9 @@
+import { moduleLabel } from "@/lib/system-labels";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ERPPageTitle } from "@/components/erp/workspace/page-title";
+import { ERPPageHeader } from "@/components/erp/workspace/workspace-ui";
+import { CompactWorkspaceToolbar, WorkspaceIconButton } from "@/components/erp/workspace/compact-workspace";
+import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/use-auth";
 import { useToast } from "@/hooks/use-toast";
@@ -120,13 +123,8 @@ export default function SystemUpdates() {
   const busy = download.isPending || install.isPending || activeJob;
   return (
     <div className="space-y-5">
-      <ERPPageTitle className="text-2xl font-semibold">
-        System updates
-      </ERPPageTitle>
-      <p className="text-sm text-muted-foreground">
-        Check published releases, review what changed and approve an update for
-        installation.
-      </p>
+      <ERPPageHeader title="System updates" description="Check published releases, review what changed and approve an update for installation." />
+      <CompactWorkspaceToolbar label="System update controls"><WorkspaceIconButton label="Refresh update status" onClick={() => void status.refetch()} disabled={status.isFetching}><RefreshCw aria-hidden="true" /></WorkspaceIconButton></CompactWorkspaceToolbar>
       {status.error && <p role="alert">{status.error.message}</p>}
       {info && (
         <>
@@ -139,8 +137,8 @@ export default function SystemUpdates() {
               </strong>
             </p>
             <p className="text-sm">
-              Product: {info.installation.profile} · Modules:{" "}
-              {info.installation.modules.join(", ")}
+              Product: {moduleLabel(info.installation.profile)} · Modules:{" "}
+              {info.installation.modules.map(moduleLabel).join(", ")}
             </p>
             <p className="text-sm">
               Last checked:{" "}
@@ -164,8 +162,7 @@ export default function SystemUpdates() {
             <>
               {!info.configured && (
                 <p role="alert">
-                  The operator must configure this installation's HTTPS SaaS
-                  authority, licence key and trusted verification key.
+                  The operator must configure this installation's secure update service, licence key and trusted verification key.
                 </p>
               )}
               {!info.installation.release && (

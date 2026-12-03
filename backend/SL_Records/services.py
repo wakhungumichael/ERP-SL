@@ -129,7 +129,7 @@ def add_version(document, upload, actor, *, reason, description="", is_signed=Fa
         version.extracted_text = upload.read(2 * 1024 * 1024).decode("utf-8", errors="replace").replace("\x00", "")
         version.extraction_status = "complete"
         upload.seek(0)
-    if getattr(settings, "RECORDS_MALWARE_SCANNER", "") or getattr(settings, "RECORDS_REQUIRE_MALWARE_SCAN", False) or getattr(settings, "RECORDS_REQUIRE_VALID_SIGNATURE", False):
+    if getattr(settings, "RECORDS_CLAMD_HOST", "") or getattr(settings, "RECORDS_MALWARE_SCANNER", "") or getattr(settings, "RECORDS_REQUIRE_MALWARE_SCAN", False) or getattr(settings, "RECORDS_REQUIRE_VALID_SIGNATURE", False):
         version.extracted_text = ""
         version.extraction_status = "pending"
     version.save()

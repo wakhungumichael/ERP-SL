@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "license": "MIT",
   "scripts": {
-    "start": "bash ./start.sh",
+    "start": "node scripts/dev.mjs",
     "preinstall": "node scripts/check-package-manager.cjs",
     "dev": "node scripts/dev.mjs",
     "dev:all": "node scripts/dev.mjs",
