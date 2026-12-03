@@ -181,6 +181,25 @@ class ProductUpdateTests(TestCase):
             (state_root() / (job['id'] + '.zip')).write_bytes(b'tampered update')
             with self.assertRaises(ValidationError): claim_installation(agent)
 
+    def test_update_maintenance_blocks_new_writes_and_allows_editor_completion_before_backup(self):
+        from django.test import RequestFactory
+        from django.http import HttpResponse
+        from Platform_Core.product_installation import write_state
+        from Platform_Core.product_licensing import ProductLicenseMiddleware
+        middleware = ProductLicenseMiddleware(lambda request: HttpResponse('synthetic test'))
+        factory = RequestFactory()
+        with self.installed():
+            write_state('installation.json', {'status': 'waiting_for_editors'})
+            self.assertEqual(middleware(factory.post('/api/records/documents/1/onlyoffice/')).status_code, 503)
+            self.assertEqual(middleware(factory.post('/api/records/onlyoffice-sessions/'+str(uuid.uuid4())+'/callback/')).status_code, 200)
+            write_state('installation.json', {'status': 'verifying'})
+            self.assertEqual(middleware(factory.post('/api/records/documents/')).status_code, 503)
+            self.assertEqual(middleware(factory.get('/api/platform/auth/me/')).status_code, 200)
+            self.assertEqual(middleware(factory.get('/api/platform/installation-updates/')).status_code, 200)
+            self.assertEqual(middleware(factory.get('/api/healthz')).status_code, 200)
+            write_state('installation.json', {'status': 'succeeded'})
+            self.assertEqual(middleware(factory.post('/api/records/documents/')).status_code, 200)
+
     def test_unknown_baseline_and_foreign_deployment_are_rejected(self):
         self.assertEqual(self.feed(installed_release_id=str(uuid.uuid4())).status_code, 400)
         self.assertEqual(self.feed(deployment_id=str(uuid.uuid4())).status_code, 403)

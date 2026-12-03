@@ -58,6 +58,7 @@ class HostInstallationTests(unittest.TestCase):
         if args[:3] == ('ps', '-q', 'backend'): return 'synthetic-container'
         if args and args[0] == 'ps': return 'synthetic-container'
         if args and args[0] == 'build' and self.failed_at == 'build': raise RuntimeError('Injected build failure')
+        if args and args[0] == 'up' and args[-2:] == ('worker', 'beat') and self.failed_at == 'activation': raise RuntimeError('Injected writer activation failure')
         if args and args[-1] == '--noinput' and self.failed_at == 'migration': raise RuntimeError('Injected failed migration')
         if args and args[0] == 'stop' and 'backend' in args: self.calls.append('rollback-start')
 
@@ -109,6 +110,14 @@ class HostInstallationTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.installer.install(self.job)
         self.assertEqual(self.phases, ['failed'])
         self.assertFalse(any(isinstance(call, tuple) and call[0] in ['build', 'stop'] for call in self.calls))
+
+    def test_writer_activation_failure_requires_operator_and_never_overwrites_new_work(self):
+        self.failed_at = 'activation'
+        with self.assertRaises(RuntimeError): self.installer.install(self.job)
+        self.assertIn('recovery_required', self.phases)
+        self.assertEqual((self.base / 'current').resolve().name, 'update-' + self.job['id'])
+        self.assertFalse(any(isinstance(call, tuple) and call[:3] == ('exec', '-T', 'db') for call in self.calls))
+        self.assertFalse(json.loads((self.installer.private / self.job['id'] / 'journal.json').read_text())['finished'])
 
 
 if __name__ == '__main__': unittest.main()

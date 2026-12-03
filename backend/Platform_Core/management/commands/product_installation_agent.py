@@ -27,6 +27,8 @@ class Command(BaseCommand):
                 inspector = app.control.inspect(timeout=2)
                 active, reserved = inspector.active(), inspector.reserved()
                 editors = apps.get_model('SL_Records', 'CollaborativeOfficeSession').objects.filter(status='active').exists() if apps.is_installed('SL_Records') else False
+                if apps.is_installed('SL_Records'):
+                    editors = editors or apps.get_model('SL_Records', 'OfficeEditSession').objects.exclude(status='closed').exists()
                 result = {'ready': not editors
                           and active is not None and reserved is not None and not any(active.values()) and not any(reserved.values())}
             else:

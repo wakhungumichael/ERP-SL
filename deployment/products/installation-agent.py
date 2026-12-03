@@ -225,16 +225,25 @@ with tarfile.open('/backup/private-storage.tar.gz') as archive:
                 journal['migration_started'] = True
                 atomic_json(directory / 'journal.json', journal)
                 self.compose(candidate, 'run', '--rm', '--no-deps', '-T', '--entrypoint', 'python', 'backend', 'backend/manage.py', 'migrate', '--noinput')
-                self.compose(candidate, 'up', '-d', '--no-build', '--no-deps', *APPS)
+                self.compose(candidate, 'up', '-d', '--no-build', '--no-deps', 'backend', 'frontend')
                 self.phase(job, 'verifying', release=candidate)
                 self.health()
+                # Once background writers are released, automatic restore could
+                # discard their acknowledged work. Fail closed for an operator
+                # instead if activation fails after this commit point.
+                journal['committed'] = True
+                atomic_json(directory / 'journal.json', journal)
                 self.switch(candidate)
+                self.compose(candidate, 'up', '-d', '--no-build', '--no-deps', 'worker', 'beat')
                 self.phase(job, 'succeeded', release=candidate)
                 journal['finished'] = True
                 atomic_json(directory / 'journal.json', journal)
             except Exception:
                 try:
-                    if retained.exists():
+                    if journal.get('committed'):
+                        self.phase(job, 'recovery_required', release=candidate)
+                        raise RuntimeError('Activation requires operator recovery; data was not restored over new writes.')
+                    elif retained.exists():
                         self.recover(job, journal)
                     else:
                         self.phase(job, 'failed', release=current)

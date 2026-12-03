@@ -107,4 +107,6 @@ class ProductLicenseMiddleware:
                     installed_certificate()
                 except ValidationError as exc:
                     return JsonResponse({"code": "PRODUCT_LICENSE_REQUIRED", "detail": exc.messages[0]}, status=402)
-        return self.get_response(request)
+        from .product_installation import maintenance_response
+        maintenance = maintenance_response(request)
+        return maintenance if maintenance is not None else self.get_response(request)

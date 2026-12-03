@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import time
 import uuid
+import re
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -32,6 +33,35 @@ MESSAGES = {
     'rolled_back': 'The update failed. The previous application and its backup were restored.',
     'recovery_required': 'Installation stopped and requires operator recovery before another update.',
 }
+
+
+def maintenance_response(request):
+    """Keep writes out of the backup/verification window, including on new code."""
+    from django.http import JsonResponse
+    from SL_ERP.product import is_standalone_product
+    if settings.SL_PRODUCT_AUTHORITY_ENABLED or not is_standalone_product():
+        return None
+    path = Path(settings.SL_LICENSE_CERTIFICATE_FILE).parent / 'update-installer/installation.json'
+    if not path.exists():
+        return None
+    try:
+        phase = read_state('installation.json').get('status')
+    except (ValueError, OSError, ValidationError):
+        phase = 'recovery_required'
+    if phase not in {'waiting_for_editors', 'backing_up', 'installing', 'verifying', 'recovery_required'}:
+        return None
+    safe_read = request.method in {'GET', 'HEAD'}
+    if safe_read and request.path in {'/api/healthz', '/api/healthz/', '/api/health/', '/health/', '/api/platform/auth/me/', '/api/platform/installation-updates/'}:
+        return None
+    if phase == 'waiting_for_editors':
+        # Existing editors must finish saving. New session creation is blocked.
+        if safe_read or re.fullmatch(r'/api/records/(?:onlyoffice-sessions/[0-9a-f-]+/callback|office-sessions/\d+/[a-z-]+)/', request.path):
+            return None
+    if not request.path.startswith(('/api/', '/admin/')):
+        return None
+    response = JsonResponse({'code': 'PRODUCT_UPDATE_MAINTENANCE', 'detail': 'An administrator-approved update is in progress. Save and close existing Office editors, then wait for installation to finish.'}, status=503)
+    response['Retry-After'] = '30'
+    return response
 
 
 def state_root():
