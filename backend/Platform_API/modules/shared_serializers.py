@@ -264,6 +264,10 @@ class TenantSerializer(serializers.ModelSerializer):
 
     @transaction.atomic
     def create(self, validated_data):
+        from SL_ERP.product import is_standalone_product
+        if is_standalone_product():
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied('Organization creation is disabled on standalone installations.')
         issuer_details = validated_data.pop("settings", {})
         tenant = super().create(validated_data)
         if issuer_details:

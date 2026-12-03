@@ -67,6 +67,8 @@ class PlatformBrandingIsolationTests(TestCase):
                 client.force_authenticate(member)
             response = client.post(reverse('tenant-list'), {'name': 'Forbidden organization', 'code': 'extra-org'}, format='json')
             self.assertEqual(response.status_code, 403, response.data)
+            provision = client.post(reverse('tenant-provision'), {'name': 'Forbidden organization', 'code': 'extra-org'}, format='json')
+            self.assertEqual(provision.status_code, 403, provision.data)
         self.assertFalse(Tenant.objects.filter(code='extra-org').exists())
 
     @override_settings(SL_PRODUCT_PROFILE='edrms')

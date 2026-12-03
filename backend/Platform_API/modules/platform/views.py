@@ -4009,6 +4009,9 @@ def provision_tenant(request):
     denied = _require_superadmin(request)
     if denied:
         return denied
+    from SL_ERP.product import is_standalone_product
+    if is_standalone_product():
+        return error_response('Standalone installations support one provisioned organization. Creating another organization is disabled.', status_code=status.HTTP_403_FORBIDDEN)
     data = request.data
     required = ["name", "contact_email", "admin_first_name", "admin_last_name", "admin_email"]
     for field in required:
