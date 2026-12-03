@@ -74,4 +74,6 @@ One maintained codebase with product profiles is the long-term model. Existing c
 
 Deploy/verify the central authority first. Validate the KSB QA EDRMS/Office stack and separate PostgreSQL storage. Integrate and rehearse Metrix against its staging database, then onboard it during an approved maintenance window. Publish subsequent product-specific releases from the authority. QA may remain on a private IP because clients initiate outbound authenticated HTTPS.
 
-The real SaaS HTTPS address, KSB TLS plan and authenticated SSH access are still needed for the remote rollout. Keep host access details and credentials in the private operator handoff. See [server deployment and licensing](DEPLOYMENT_SERVERS_AND_LICENSING.md).
+As of 3 December 2026, the SL ERP authority is deployed from reviewed revision `2c38b18aed1c4d703d5e7c504bdbbb865449be3c`. HTTPS, product administration, the private build runner and signing readiness passed verification. Existing business row counts and licence state were preserved. KSB's existing annual entitlement and historic release were reconciled without extending its expiry; version 6 passed isolated backend/frontend verification on that authority. KSB installation and Office acceptance are still in progress. Metrix has not been updated in this rollout.
+
+Keep host access details, protected backup paths and client installation status in the private operator handoff. See [server deployment and licensing](DEPLOYMENT_SERVERS_AND_LICENSING.md).
