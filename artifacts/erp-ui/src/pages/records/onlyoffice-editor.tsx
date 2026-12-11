@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/context/use-auth";
 import { useWorkspaceTab } from "@/context/workspace-context";
 import { Button } from "@/components/ui/button";
@@ -24,8 +24,8 @@ export function loadOfficeEditor(server: string): Promise<void> {
   return loadingOffice;
 }
 
-export function OfficeEditorSurface({ documentId, config, reportError, readOnly = false }: {
-  documentId: number; config: SessionConfig; reportError: (message: string) => void; readOnly?: boolean;
+export function OfficeEditorSurface({ documentId, config, reportError, readOnly = false, toolbarActions }: {
+  documentId: number; config: SessionConfig; reportError: (message: string) => void; readOnly?: boolean; toolbarActions?: ReactNode;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
@@ -81,12 +81,12 @@ export function OfficeEditorSurface({ documentId, config, reportError, readOnly 
   return <>
     {!ready && <p role="status" className="text-sm text-muted-foreground">Opening document…</p>}
     {!readOnly && (config.config.document as { fileType?: string } | undefined)?.fileType === "csv" && <p className="text-xs text-muted-foreground">CSV · Values only</p>}
-    <DocumentSurface><div ref={container} data-office-ready={ready} data-office-saving={saving} data-office-mode={readOnly ? "view" : "edit"} className={readOnly ? "h-[65vh] min-h-[420px] w-full" : "h-[75vh] min-h-[420px] w-full"} /></DocumentSurface>
+    <DocumentSurface className="records-office-surface" toolbarActions={toolbarActions}><div ref={container} data-office-ready={ready} data-office-saving={saving} data-office-mode={readOnly ? "view" : "edit"} className={readOnly ? "h-[65vh] min-h-[420px] w-full" : "h-[75vh] min-h-[420px] w-full"} /></DocumentSurface>
   </>;
 }
 
-export function OnlyOfficeEditor({ documentId, refresh, open: controlledOpen, onOpenChange }: {
-  documentId: number; refresh: () => unknown; open?: boolean; onOpenChange?: (open: boolean) => void;
+export function OnlyOfficeEditor({ documentId, refresh, open: controlledOpen, onOpenChange, showTrigger = true }: {
+  documentId: number; refresh: () => unknown; open?: boolean; onOpenChange?: (open: boolean) => void; showTrigger?: boolean;
 }) {
   const { token } = useAuth();
   const active = useWorkspaceTab()?.active !== false;
@@ -99,13 +99,13 @@ export function OnlyOfficeEditor({ documentId, refresh, open: controlledOpen, on
   const [config, setConfig] = useState<SessionConfig | null>(null);
   // A request from the document actions menu opens this same editor instance.
   useEffect(() => {
-    if (open && !config && !busy && availability.data?.editing_available) void start();
-  }, [open]);
-  if (availability.isLoading) return <Button variant="outline" disabled>Checking Office editor…</Button>;
-  if (!availability.data?.editing_available || !availability.data.server_url) return <span className="inline-flex items-center gap-2">
+    if (open && !config && !busy && availability.data?.editing_available && availability.data?.server_url) void start();
+  }, [open, availability.data?.editing_available, availability.data?.server_url]);
+  if (availability.isLoading) return showTrigger ? <Button variant="outline" disabled>Checking Office editor…</Button> : null;
+  if (!availability.data?.editing_available || !availability.data.server_url) return showTrigger ? <span className="inline-flex items-center gap-2">
     <Button variant="outline" disabled>Edit in self-hosted Office</Button>
     <span className="text-xs text-muted-foreground">{availability.isError ? "Office editor status is unavailable." : "Office editing setup is incomplete."}</span>
-  </span>;
+  </span> : null;
   const start = async () => {
     setBusy(true); setError("");
     try {
@@ -116,7 +116,7 @@ export function OnlyOfficeEditor({ documentId, refresh, open: controlledOpen, on
     finally { setBusy(false); }
   };
   return <>
-    <Button variant="outline" disabled={busy} onClick={() => void start()}>{busy ? "Opening…" : "Edit in self-hosted Office"}</Button>
+    {showTrigger && <Button variant="outline" disabled={busy} onClick={() => void start()}>{busy ? "Opening…" : "Edit in self-hosted Office"}</Button>}
     {!open && error && <span role="alert" className="text-sm text-destructive">{error}</span>}
     <Dialog open={open && active} onOpenChange={value => { if (!value) { setOpen(false); setConfig(null); window.setTimeout(() => void refresh(), 15000); } }}>
       <DialogContent className="max-w-none">

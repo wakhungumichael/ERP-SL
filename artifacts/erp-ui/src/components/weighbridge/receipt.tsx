@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Printer, Mail, Send, CheckCircle2, Download } from 'lucide-react';
 import { useAuth } from '@/context/use-auth';
+import { RequestSignatureButton } from '@/components/documents/digital-signatures';
 
 export interface ReceiptTransaction {
   id: number;
@@ -215,13 +216,14 @@ export function ReceiptDialog({ transaction: t, open, onOpenChange, token }: Rec
         </DialogHeader>
 
         {/* Action buttons */}
-        <div className="flex gap-2 mb-3">
+        <div className="flex flex-wrap gap-2 mb-3">
           <Button size="sm" onClick={handlePrint} className="gap-2 flex-1 font-bold uppercase tracking-wide" disabled={!canPrintReceipt}>
             <Printer className="h-4 w-4" /> Print Receipt
           </Button>
           <Button size="sm" variant="outline" onClick={handleDownloadPdf} className="gap-2 font-bold uppercase tracking-wide" disabled={!canPrintReceipt}>
             <Download className="h-4 w-4" /> PDF
           </Button>
+          {canPrintReceipt && <RequestSignatureButton title={`Weighbridge receipt TX-${t.id}`} sourceUrl={`/api/commercial-weighbridge/transactions/${t.id}/receipt/?download=pdf`}/>}
           {token && (
             <Button
               size="sm" variant="outline"

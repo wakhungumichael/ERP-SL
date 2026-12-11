@@ -3,6 +3,7 @@ import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import { ERPListingScope, ERPExistingPagination, ERPPageSizeControl, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { downloadDocumentPdf } from '@/lib/document-download';
+import { RequestSignatureButton } from '@/components/documents/digital-signatures';
 import { useState, useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/use-auth';
@@ -286,6 +287,7 @@ function PODetail({ po, token, onBack, onRefresh }: { po: any; token: string | n
           <Button size="sm" variant="outline" className="text-xs gap-1" onClick={openPrintableDocument}>
             <Download className="h-3.5 w-3.5" /> Download PDF
           </Button>
+          <RequestSignatureButton title={po.reference || `PO-${po.id}`} sourceUrl={`/api/procurement/orders/${po.id}/document/?download=pdf`}/>
           {next.map(s => (
             <Button key={s} size="sm" variant={s === 'Cancelled' ? 'destructive' : 'outline'}
               className="text-xs gap-1" onClick={() => doTransition(s)}>

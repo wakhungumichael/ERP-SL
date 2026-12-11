@@ -4,7 +4,8 @@ import { useWorkspace } from '@/context/workspace-context';
 import { WorkspaceWindowTabs } from '@/components/erp/workspace/window-tabs';
 import { useWorkspaceDisplay } from '@/components/erp/workspace/compact-workspace';
 import { useAuthLogout } from '@workspace/api-client-react';
-import { LogOut, Scale, ChevronRight, ChevronDown, Search, UserCircle2, Settings, PanelTop, X, Menu, ShieldAlert, LayoutDashboard, ShoppingCart, Package, Landmark, Users, Ticket, BarChart3, ClipboardList, Factory, Store, Wrench, Boxes, FileText, Truck, CreditCard, FolderKanban, ContactRound, Download, Bell } from 'lucide-react';
+import { LogOut, Scale, ChevronRight, ChevronDown, Search, UserCircle2, Settings, X, Menu, ShieldAlert, ClipboardList, Download, Bell } from 'lucide-react';
+import { NavigationIcon } from '@/lib/navigation-icons';
 import { activeWorkspaceNavigationPath } from '@/lib/navigation-active';
 import { tabPath } from '@/lib/workspace-tabs';
 import { Button } from '@/components/ui/button';
@@ -92,6 +93,7 @@ function PwaInstallPrompt({ appName }: { appName: string }) {
 }
 
 const STATIC_SECTION_MODULES: Record<string, string[]> = {
+  siem: ['siem'],
   weighbridge: ['weighbridge', 'commercial-weighbridge'],
   sales: ['sales', 'invoicing', 'billing'],
   inventory: ['inventory', 'stock-control', 'warehouse-management'],
@@ -196,7 +198,7 @@ function useWorkspaceNav(token: string | null, activeRole: string): NavSection[]
         : [],
     );
     const isSectionEnabledBySubscription = (sectionKey: string) => {
-      const requiredModules = STATIC_SECTION_MODULES[sectionKey];
+      const requiredModules = sectionKey.startsWith('siem-') ? ['siem'] : STATIC_SECTION_MODULES[sectionKey];
       if (!requiredModules) return true;
       if (activeModuleSlugs.size === 0) return false;
       return requiredModules.some((slug) => activeModuleSlugs.has(slug));
@@ -298,31 +300,6 @@ function saveCollapsedSections(set: Set<string>) {
 
 function matchesSearch(value: string, query: string) {
   return value.toLowerCase().includes(query.trim().toLowerCase());
-}
-
-function NavigationIcon({ path, className }: { path: string; className?: string }) {
-  const key = path.toLowerCase();
-  const Icon = key.includes('dashboard') ? LayoutDashboard
-    : key.includes('weighbridge') || key.includes('weight') || key.includes('vehicle') ? Scale
-    : key.includes('sales') || key.includes('estimate') || key.includes('order') ? ShoppingCart
-    : key.includes('inventory') || key.includes('stock') || key.includes('warehouse') ? Boxes
-    : key.includes('finance') || key.includes('account') || key.includes('budget') || key.includes('payment') ? Landmark
-    : key.includes('crm') || key.includes('customer') || key.includes('people') || key.includes('supplier') ? Users
-    : key.includes('ticket') || key.includes('support') ? Ticket
-    : key.includes('report') || key.includes('analytics') ? BarChart3
-    : key.includes('procurement') || key.includes('purchase') || key.includes('requisition') ? ClipboardList
-    : key.includes('manufacturing') ? Factory
-    : key.includes('retail') ? Store
-    : key.includes('service') || key.includes('project') ? Wrench
-    : key.includes('platform') || key.includes('organization') || key.includes('role') || key.includes('user') ? Settings
-    : key.includes('invoice') || key.includes('statement') ? FileText
-    : key.includes('contact') ? ContactRound
-    : key.includes('module') ? Package
-    : key.includes('workspace') ? FolderKanban
-    : key.includes('billing') || key.includes('license') ? CreditCard
-    : key.includes('truck') ? Truck
-    : PanelTop;
-  return <Icon className={className} aria-hidden="true" />;
 }
 
 // ── NavSection component ───────────────────────────────────────────────────────
@@ -460,7 +437,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
     || '';
   const appLogoUrl = tenantContext.branding.logoUrl || '';
   const appPrimaryColor = tenantContext.branding.primaryColor || '#E85D26';
-  const appTitle = tenantContext.branding.workspaceName || activeOrganizationName || 'Business Workspace';
+  const securityWorkspaceOnly = tenantContext.activeModuleSlugs.includes('siem') && tenantContext.activeModuleSlugs.every(slug => ['siem', 'platform-core'].includes(slug));
+  const appTitle = securityWorkspaceOnly ? 'Security Management' : tenantContext.branding.workspaceName || activeOrganizationName || 'Business Workspace';
   const tenantLoginPath = tenantContext.tenantCode
     ? `/login/${encodeURIComponent(tenantContext.tenantCode)}`
     : '/login';
@@ -623,7 +601,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const activeModuleSlugs = new Set(tenantContext.activeModuleSlugs ?? []);
   const subscriptionCanSeeSection = (section: NavSection) => {
     if (effectiveRole === 'superadmin') return true;
-    const requiredModules = STATIC_SECTION_MODULES[section.key];
+    const requiredModules = section.key.startsWith('siem-') ? ['siem'] : STATIC_SECTION_MODULES[section.key];
     if (!requiredModules) return true;
     return requiredModules.some((moduleSlug) => activeModuleSlugs.has(moduleSlug));
   };
@@ -677,9 +655,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const nonDashboardSections = resolvedSections.filter(section =>
     !section.items.some(item => item.path === '/dashboard'),
   );
-  const platformSections = nonDashboardSections.filter(section => section.key === 'platform');
-  const remainingSections = nonDashboardSections.filter(section => section.key !== 'platform');
-  const navSections = [HOME_SECTION, ...dashboardSections, ...remainingSections, ...platformSections];
+  const platformSections = nonDashboardSections.filter(section => ['platform', 'platform-admin'].includes(section.key))
+    .sort((a, b) => Number(a.key === 'platform-admin') - Number(b.key === 'platform-admin'));
+  const remainingSections = nonDashboardSections.filter(section => !['platform', 'platform-admin'].includes(section.key));
+  const navSections = securityWorkspaceOnly
+    // SIEM shares the ERP approval inbox and organization administration. These
+    // sections have already passed the same role, module and permission checks.
+    ? [HOME_SECTION, ...remainingSections.filter(section => section.key.startsWith('siem-')
+      || section.key === 'workflows'), ...platformSections]
+    : [HOME_SECTION, ...dashboardSections, ...remainingSections, ...platformSections];
   const activeTab = workspace?.state.tabs.find(tab => tab.id === workspace.state.activeId);
   const menuPaths = navSections.flatMap(section => section.items.map(item => item.path));
   const activeMenuPath = activeWorkspaceNavigationPath(activeTab ? tabPath(activeTab) : location, activeTab?.root, menuPaths);

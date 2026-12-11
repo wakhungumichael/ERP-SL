@@ -86,6 +86,23 @@ class RecordsExperienceTests(TestCase):
         document.save()
         self.assertEqual(self.action(document, "retry-extraction").status_code, 400)
 
+    def test_retry_file_checks_targets_only_the_requested_version(self):
+        document = self.document()
+        first = self.upload(document)
+        second = self.upload(document, b"Revised content for the second version")
+        document.versions.update(extraction_status="failed")
+        url = f"/api/records/documents/{document.pk}/actions/retry-extraction/"
+        self.client.force_authenticate(self.reader)
+        self.assertEqual(self.client.post(url, {"reason": "Recheck", "version": first.number}, format="json").status_code, 403)
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.post(url, {"reason": "Recheck", "version": first.number}, format="json").status_code, 200)
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual(first.extraction_status, "pending")
+        self.assertEqual(second.extraction_status, "failed")
+        self.assertEqual(self.client.post(url, {"reason": "Recheck", "version": 999}, format="json").status_code, 404)
+        self.assertEqual(self.client.post(url, {"reason": "Recheck", "version": 0}, format="json").status_code, 400)
+
     def test_version_comparison_is_scoped_and_blocks_disposed_records(self):
         document = self.document(confidentiality="restricted")
         self.upload(document, b"Old contract clause")

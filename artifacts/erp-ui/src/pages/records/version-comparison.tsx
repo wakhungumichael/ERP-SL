@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowLeftRight, ChevronDown, ChevronUp, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/context/use-auth";
@@ -18,8 +19,8 @@ type Comparison = {
   changes: Change[];
 };
 
-export function VersionComparison({ document, initialBefore, initialAfter, initialMode = "side" }: {
-  document: RecordDocument; initialBefore?: number; initialAfter?: number; initialMode?: "side" | "text";
+export function VersionComparison({ document, initialBefore, initialAfter, initialMode = "side", onReviewChecks }: {
+  document: RecordDocument; initialBefore?: number; initialAfter?: number; initialMode?: "side" | "text"; onReviewChecks?: () => void;
 }) {
   const ordered = [...document.versions].sort((a, b) => a.number - b.number);
   const [before, setBefore] = useState(String(initialBefore ?? ordered[ordered.length - 2]?.number ?? ""));
@@ -34,14 +35,17 @@ export function VersionComparison({ document, initialBefore, initialAfter, initi
   const [preview, setPreview] = useState<RecordDocument["versions"][number] | null>(null);
   const { token } = useAuth();
   const { toast } = useToast();
+  const validNumber = (value: string) => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
+  const leftVersion = useRecords<RecordDocument["versions"][number]>(`documents/${document.id}/history/versions/${before}/`, validNumber(before));
+  const rightVersion = useRecords<RecordDocument["versions"][number]>(`documents/${document.id}/history/versions/${after}/`, validNumber(after));
   const comparison = useRecords<Comparison>(
     `documents/${document.id}/compare/?${new URLSearchParams({ before, after })}`,
-    !!before && !!after,
+    validNumber(before) && validNumber(after),
+    { suppressGlobalError: true },
   );
-  const versions = [before, after].map(number => document.versions.find(version => String(version.number) === number));
+  const versions = [leftVersion.data, rightVersion.data];
   const changes = (comparison.data?.changes || []).filter(item => filter === "all" || item.type === filter);
   const change = changes[changeIndex];
-  const choices = ordered.map(version => ({ value: version.number, label: `Version ${version.number}: ${version.original_name}` }));
   const choose = (side: "before" | "after", value: string) => {
     (side === "before" ? setBefore : setAfter)(value);
     setChangeIndex(0);
@@ -70,11 +74,11 @@ export function VersionComparison({ document, initialBefore, initialAfter, initi
   return (
     <div className="records-comparison">
       <div className="records-comparison-selectors">
-        <Pick label="Left version" value={before} optional={false} onChange={value => choose("before", value)} choices={choices} />
+        <label className="space-y-1 text-sm"><span>Left version</span><Input type="number" min="1" step="1" value={before} onChange={event => choose("before", event.target.value)} /></label>
         <Button variant="outline" size="icon" aria-label="Swap versions" title="Swap versions" onClick={() => {
           setBefore(after); setAfter(before); setChangeIndex(0);
         }}><ArrowLeftRight size={17} /></Button>
-        <Pick label="Right version" value={after} optional={false} onChange={value => choose("after", value)} choices={choices} />
+        <label className="space-y-1 text-sm"><span>Right version</span><Input type="number" min="1" step="1" value={after} onChange={event => choose("after", event.target.value)} /></label>
         <Button onClick={() => setMode("text")} disabled={!comparison.data?.text_available}>
           <Eye size={16} /> View changes
         </Button>
@@ -87,12 +91,18 @@ export function VersionComparison({ document, initialBefore, initialAfter, initi
           </PopoverContent>
         </Popover>
       </div>
+      {(leftVersion.isError || rightVersion.isError) && <p role="alert">A selected version could not be found or is unavailable. Check the version numbers.</p>}
       <nav className="records-comparison-modes" aria-label="Comparison mode">
         {([["side", "Side by side"], ["text", "Text changes"], ["details", "Version details"]] as const).map(([value, label]) =>
           <Button key={value} variant="ghost" aria-pressed={mode === value} onClick={() => setMode(value)}>{label}</Button>)}
       </nav>
       {comparison.isLoading && <p role="status">Comparing versions…</p>}
-      {comparison.isError && <p role="alert">{comparison.error.message}</p>}
+      {comparison.isError && (/clean malware inspection/i.test(comparison.error.message) ?
+        <section role="alert" className="space-y-2">
+          <strong>File checks need attention</strong>
+          <p>At least one version has not passed the required virus scan. A failed check does not necessarily mean a threat was found. Ask an administrator to check the scanner, then an authorized editor can run file checks for the affected versions.</p>
+          <div className="flex flex-wrap gap-2">{onReviewChecks && <Button variant="outline" onClick={onReviewChecks}>Review file checks</Button>}<Button variant="outline" onClick={() => void comparison.refetch()}>Try comparison again</Button></div>
+        </section> : <p role="alert">{comparison.error.message}</p>)}
       {comparison.data && (
         <>
           <div className="records-comparison-summary">
@@ -126,9 +136,9 @@ export function VersionComparison({ document, initialBefore, initialAfter, initi
             </section>
           )}
           {mode === "text" && !comparison.data.text_available && <p>Text changes cannot be displayed for these versions.</p>}
-          {mode === "details" && <VersionMetadataComparison versions={versions} />}
         </>
       )}
+      {mode === "details" && <VersionMetadataComparison versions={versions} />}
       {mode === "side" && !comparison.isError && <>
         <div className="records-comparison-view-options">
           <label className="records-comparison-resize">Panel width <input aria-label="Resize comparison panels" type="range" min="30" max="70" value={split} onChange={event => setSplit(Number(event.target.value))} /> {split}%</label>

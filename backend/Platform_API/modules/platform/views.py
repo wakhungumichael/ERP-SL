@@ -601,6 +601,7 @@ TENANT_PERMISSION_MODULE_SLUGS = {
     "SL_Ticketing": {"ticketing"},
     "SL_Projects": {"projects-tasks"},
     "SL_Records": {"records"},
+    "SL_SIEM": {"siem"},
 }
 
 # Invoices currently live in the SL_Weighbridge Django app for historical
@@ -2640,6 +2641,9 @@ def _workflow_actor_can_view(item, user):
 
 def _workflow_subject_summary(item):
     """Provide a module-neutral review payload, with adapters for live ERP records."""
+    if includes_app('SL_SIEM') and item.module_slug == 'siem' and item.entity_type == 'siem_response_approval':
+        from SL_SIEM.workflows import subject
+        return subject(item)
     saved_snapshot = ((item.metadata or {}).get("context") or {}).get("record_snapshot")
     if item.entity_type in {'department_budget', 'annual_budget', 'procurement_plan'}:
         if item.entity_type == 'procurement_plan':
@@ -2757,8 +2761,12 @@ def _workflow_entity_route(binding, entity_id):
     return binding.route_path
 
 
-def _sync_workflow_entity_state(item, decision, actor):
+def _sync_workflow_entity_state(item, decision, actor, comment=""):
     """Apply final generic workflow decisions to ERP records with supported lifecycle hooks."""
+    if includes_app('SL_SIEM') and item.module_slug == 'siem' and item.entity_type == 'siem_response_approval':
+        from SL_SIEM.workflows import sync_workflow
+        sync_workflow(item, decision, actor, comment)
+        return
     from Platform_API.modules.budgeting.planning import PLANNING_ENTITIES, apply_decision
     if item.entity_type in PLANNING_ENTITIES:
         apply_decision(item, decision, actor)
@@ -2984,6 +2992,8 @@ class WorkflowForwardAPIView(APIView):
 
         module_slug = str(request.data.get("module_slug") or "").strip()
         entity_type = str(request.data.get("entity_type") or "").strip()
+        if module_slug == 'siem':
+            raise ValidationError('Submit SIEM response plans from their response workspace so evidence and permissions are verified.')
         from Platform_API.modules.budgeting.planning import PLANNING_ENTITIES, planning_can_submit, submission_record, submission_metadata, budgets_for
         is_planning = entity_type in PLANNING_ENTITIES
         participant_forward = False
@@ -3206,6 +3216,9 @@ class WorkflowInboxActionAPIView(APIView):
         if decision not in {"approve", "reject", "defer", "resume", "comment"}:
             raise ValidationError({"decision": "Use approve, reject, defer, resume, or comment."})
         comment = str(request.data.get("comment") or request.data.get("reason") or "").strip()
+        if includes_app('SL_SIEM') and item.module_slug == 'siem' and item.entity_type == 'siem_response_approval':
+            from SL_SIEM.workflows import validate_action
+            validate_action(item, request.user, decision, comment)
         if decision == 'approve' and item.module_slug == 'weighbridge' and item.entity_type == 'weighbridge_transaction':
             from SL_Weighbridge.models import Transaction as WeighbridgeTransaction
             from Platform_API.modules.weighbridge.views import _require_approval_payment
@@ -3240,7 +3253,7 @@ class WorkflowInboxActionAPIView(APIView):
         item.acted_by = request.user
         item.acted_at = timezone.now()
         if decision == "reject":
-            _sync_workflow_entity_state(item, "reject", request.user)
+            _sync_workflow_entity_state(item, "reject", request.user, comment)
             item.status = "rejected"
             _append_workflow_history(item, request.user, "rejected", comment)
             item.save(update_fields=["status", "acted_by", "acted_at", "metadata", "updated_at"])
@@ -3269,7 +3282,7 @@ class WorkflowInboxActionAPIView(APIView):
                 return success_response("Approval recorded; additional approvers are required.", data=WorkflowInboxItemSerializer(item).data)
         next_node = _workflow_next_actionable_node(item)
         if not next_node:
-            _sync_workflow_entity_state(item, "complete", request.user)
+            _sync_workflow_entity_state(item, "complete", request.user, comment)
         item.status = "approved" if next_node else "completed"
         _append_workflow_history(item, request.user, "approved" if next_node else "completed", comment)
         item.save(update_fields=["status", "acted_by", "acted_at", "metadata", "updated_at"])

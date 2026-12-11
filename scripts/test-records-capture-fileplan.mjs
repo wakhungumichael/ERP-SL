@@ -18,6 +18,7 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 try {
   await page.route("**/api/records/capture-health/", (route) => route.fulfill({ json: { ocr_engine: "ready", pdf_renderer: "ready", languages: ["eng", "swa", "osd"], office_converter: "missing", folder_aliases: [] } }));
+  await page.route("**/api/records/capture-queue-health/", (route) => route.fulfill({json:{waiting:true,needs_attention:true,partially_searchable:true}}));
   let stations = [];
   await page.route("**/api/records/scanner-stations/**", async (route) => {
     const request = route.request();
@@ -63,7 +64,13 @@ try {
           await expect(page.getByText("No scanner workstation registered.")).toBeVisible();
         }
       }
-      if (name === "OCR settings") await expect(page.getByText("Text recognition tools are available on this server")).toBeVisible();
+      if (name === "OCR settings") {
+        await expect(page.getByText("Text recognition tools are available on this server")).toBeVisible();
+        await expect(page.getByRole("heading", {name:"Files being prepared"})).toBeVisible();
+        await expect(page.getByText(/Some files are waiting/)).toBeVisible();
+        await expect(page.getByText(/Some files could not be prepared/)).toBeVisible();
+        await expect(page.getByText(/Some files are only partly searchable/)).toBeVisible();
+      }
       if (name === "OCR languages") { await expect(page.getByText(/English \(eng\), Swahili \(swa\)/)).toBeVisible(); await expect(page.getByRole("heading", { name: "Languages by capture profile" })).toBeVisible(); }
       if (name === "Capture profiles") { await page.getByRole("button", { name: "Add capture profile" }).click(); await expect(page.getByRole("combobox", { name: "Text recognition language" })).toBeVisible(); await page.getByRole("button", { name: "Cancel", exact: true }).click(); }
       await page.screenshot({ path: `${dir}/${name.replaceAll(" ", "-")}-${width}.png`, fullPage: true });

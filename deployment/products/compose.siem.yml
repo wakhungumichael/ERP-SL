@@ -1,0 +1,16 @@
+# SIEM background ingestion; apply together with compose.yml for the SIEM product.
+services:
+  siem-sync:
+    extends:
+      file: compose.yml
+      service: backend
+    command: ["python", "-u", "backend/manage.py", "siem_wazuh_worker"]
+    depends_on: [backend]
+    restart: unless-stopped
+  siem-reports:
+    extends:
+      file: compose.yml
+      service: backend
+    command: ["python", "-u", "backend/manage.py", "siem_report_worker"]
+    depends_on: [backend]
+    restart: unless-stopped

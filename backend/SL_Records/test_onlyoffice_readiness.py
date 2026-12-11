@@ -49,3 +49,13 @@ class OnlyOfficeReadinessTests(TestCase):
         self.client.force_authenticate(self.reader)
         self.assertEqual(self.client.get('/api/records/onlyoffice/readiness/').status_code, 403)
         self.assertEqual(self.client.post('/api/records/onlyoffice/health/').status_code, 403)
+
+    @override_settings(RECORDS_ONLYOFFICE_URL='https://erp.example.test/onlyoffice', RECORDS_ONLYOFFICE_EDITING_ENABLED=True)
+    @patch('Platform_API.modules.records.onlyoffice_views.http.client.HTTPSConnection')
+    def test_proxy_path_is_used_for_health_checks(self, connection):
+        response = MagicMock(status=200)
+        response.read.return_value = b'true'
+        connection.return_value.getresponse.return_value = response
+        self.assertTrue(self.client.get('/api/records/onlyoffice/readiness/').data['editing_available'])
+        self.assertTrue(self.client.post('/api/records/onlyoffice/health/').data['reachable'])
+        connection.return_value.request.assert_called_once_with('GET', '/onlyoffice/healthcheck', headers={'Accept': 'text/plain'})

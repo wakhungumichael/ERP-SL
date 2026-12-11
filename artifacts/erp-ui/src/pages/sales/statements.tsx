@@ -6,6 +6,7 @@ import { ERPListingScope, ERPToolbarDock } from '@/components/erp/listing/listin
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/context/use-auth';
+import { RequestSignatureButton } from '@/components/documents/digital-signatures';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -760,6 +761,7 @@ export default function StatementsPage() {
             <Printer className="h-4 w-4" />
             Print
           </Button>
+          {statement && <RequestSignatureButton title={`Customer statement ${selectedId}`} sourceUrl={`/api/sales/customer-statements/${selectedId}/document/?${new URLSearchParams({download:'pdf',...(dateFrom?{date_from:dateFrom}:{}),...(dateTo?{date_to:dateTo}:{})})}`}/>}
         </div></ERPListingActions>
       </div>
 <ERPToolbarDock />

@@ -1,0 +1,12 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AuthContext } from './src/context/auth-context';
+import { WorkspaceProvider, WorkspaceTabContext } from './src/context/workspace-context';
+import { WorkspacePageFlow } from './src/components/erp/workspace/page-flow';
+import { TooltipProvider } from './src/components/ui/tooltip';
+import RecordsBrowse from './src/pages/records/browse';
+import './src/index.css';
+import './src/components/erp/workspace/compact-workspace.css';
+const auth = { token:'synthetic-token', user:{id:42,username:'test',organization_id:1}, role:'tenant_admin', isAuthenticated:true, isLoading:false, setToken(){}, clearToken(){}, async refreshUser(){} };
+createRoot(document.getElementById('root')!).render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><AuthContext.Provider value={auth as any}><TooltipProvider><WorkspaceProvider><WorkspaceTabContext.Provider value={{id:'home',active:true,path:'/records/browse'}}><div className="compact-enterprise-shell"><WorkspacePageFlow><RecordsBrowse /></WorkspacePageFlow></div></WorkspaceTabContext.Provider></WorkspaceProvider></TooltipProvider></AuthContext.Provider></QueryClientProvider>);

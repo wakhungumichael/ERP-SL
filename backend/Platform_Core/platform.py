@@ -288,6 +288,7 @@ def build_workspace_navigation(*, user, tenant=None):
     has_tenant_context = tenant is not None
     user_group_ids = set(user.groups.values_list("id", flat=True)) if user.is_authenticated else set()
     active_permission_codes = None
+    is_context_org_admin = False
 
     # A user can hold several roles, but their workspace session has one active
     # role. Navigation must not combine access from every assigned role.
@@ -296,8 +297,9 @@ def build_workspace_navigation(*, user, tenant=None):
         if tenant is not None:
             memberships = memberships.filter(tenant=tenant)
         membership = memberships.filter(is_default=True).first() or memberships.order_by("tenant__name").first()
+        is_context_org_admin = bool(membership and membership.is_org_admin)
         active_role_name = membership.effective_role_group_name() if membership else ""
-        if active_role_name:
+        if active_role_name and not is_context_org_admin:
             active_group = user.groups.filter(name=active_role_name).first()
             if active_group is not None:
                 user_group_ids = {active_group.id}
@@ -340,12 +342,12 @@ def build_workspace_navigation(*, user, tenant=None):
                 for permission in (item.metadata or {}).get("required_any_permissions", [])
                 if str(permission).strip()
             ]
-            has_required_permission = (
+            has_required_permission = user.is_superuser or is_context_org_admin or (
                 item.required_permission in active_permission_codes
                 if active_permission_codes is not None
                 else user.has_perm(item.required_permission)
             ) if item.required_permission else True
-            has_any_required_permission = (
+            has_any_required_permission = user.is_superuser or is_context_org_admin or (
                 any(
                     permission in active_permission_codes
                     if active_permission_codes is not None

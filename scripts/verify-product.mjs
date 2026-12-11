@@ -82,9 +82,23 @@ fs.writeFileSync(
   `from SL_ERP.settings import *\nPASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]\nEMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"\nMEDIA_ROOT = ${JSON.stringify(path.join(qa, "media"))}\n`,
 );
 fs.copyFileSync(
-  path.join(root, "backend/Platform_Core/test_product_distribution.py"),
+  path.join(root, manifest.product === "siem" ? "backend/SL_SIEM/tests.py" : "backend/Platform_Core/test_product_distribution.py"),
   path.join(qa, "product_contract_tests.py"),
 );
+if (manifest.product === "siem") {
+  fs.copyFileSync(path.join(root, "backend/SL_SIEM/test_connections.py"), path.join(qa, "product_connection_tests.py"));
+  fs.copyFileSync(path.join(root, "backend/SL_SIEM/test_tls.py"), path.join(qa, "product_tls_tests.py"));
+  fs.copyFileSync(path.join(root, "backend/SL_SIEM/test_account_setup.py"), path.join(qa, "product_account_setup_tests.py"));
+  fs.copyFileSync(path.join(root, "backend/SL_SIEM/test_ingestion.py"), path.join(qa, "product_ingestion_tests.py"));
+  fs.copyFileSync(path.join(root, "backend/SL_SIEM/test_inventory.py"), path.join(qa, "product_inventory_tests.py"));
+  fs.copyFileSync(path.join(root, "backend/SL_SIEM/test_continuous.py"), path.join(qa, "product_continuous_tests.py"));
+  fs.copyFileSync(path.join(root, "backend/SL_SIEM/test_analysis.py"), path.join(qa, "product_analysis_tests.py"));
+  fs.copyFileSync(path.join(root, "backend/SL_SIEM/test_vulnerabilities.py"), path.join(qa, "product_vulnerability_tests.py"));
+  fs.copyFileSync(path.join(root, "backend/SL_SIEM/test_reporting.py"), path.join(qa, "product_reporting_tests.py"));
+  fs.copyFileSync(path.join(root, "backend/SL_SIEM/test_sca.py"), path.join(qa, "product_sca_tests.py"));
+  fs.copyFileSync(path.join(root, "backend/SL_SIEM/test_operations.py"), path.join(qa, "product_operations_tests.py"));
+  fs.copyFileSync(path.join(root, "backend/SL_SIEM/test_endpoint_management.py"), path.join(qa, "product_management_tests.py"));
+}
 function run(command, parameters, cwd, environment = env) {
   const result = spawnSync(command, parameters, {
     cwd,
@@ -127,7 +141,7 @@ run(
 );
 run(
   python,
-  ["manage.py", "test", "product_contract_tests", "--noinput", "--verbosity=1"],
+    ["manage.py", "test", "product_contract_tests", ...(manifest.product === "siem" ? ["product_connection_tests", "product_tls_tests", "product_account_setup_tests", "product_ingestion_tests", "product_inventory_tests", "product_continuous_tests", "product_analysis_tests", "product_vulnerability_tests", "product_reporting_tests", "product_sca_tests", "product_operations_tests", "product_management_tests"] : []), "--noinput", "--verbosity=1"],
   backend,
 );
 const links = [];

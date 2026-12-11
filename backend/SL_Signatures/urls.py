@@ -1,0 +1,38 @@
+from django.urls import path
+from . import views
+from .registration import Register, Activate
+
+urlpatterns = [
+    path("public/register/", Register.as_view()),
+    path("public/activate/", Activate.as_view()),
+    path("overview/", views.Overview.as_view()),
+    path("documents/", views.Documents.as_view()),
+    path("conversions/<uuid:pk>/", views.ConversionStatus.as_view()),
+    path("workflows/", views.WorkflowTemplates.as_view()),
+    path("workflows/<uuid:pk>/", views.WorkflowDetail.as_view()),
+    path("documents/<uuid:pk>/file/", views.DocumentFile.as_view()),
+    path("documents/<uuid:pk>/versions/", views.DocumentVersions.as_view()),
+    path("signing-requests/", views.Requests.as_view()),
+    path("signing-requests/<uuid:pk>/", views.RequestDetail.as_view()),
+    path("signing-requests/<uuid:pk>/files/<str:kind>/", views.RequestFile.as_view()),
+    path("signing-requests/<uuid:pk>/evidence/", views.Evidence.as_view()),
+    path("signing-requests/<uuid:pk>/evidence.zip", views.EvidenceArchive.as_view()),
+    path("signing-requests/<uuid:pk>/challenge/", views.Challenge.as_view()),
+    path("signing-requests/<uuid:pk>/verify/", views.Verify.as_view()),
+    path("providers/", views.Providers.as_view()),
+    path("providers/<slug:code>/", views.ProviderDetail.as_view()),
+    path("provider-configurations/", views.Configurations.as_view()),
+    path("provider-configurations/<uuid:pk>/", views.ConfigurationDetail.as_view()),
+    path("policy/", views.Policy.as_view()),
+    path("notification-settings/", views.NotificationSettings.as_view()),
+    path("messages/", views.MessageHistory.as_view()),
+    path("profiles/", views.Profiles.as_view()),
+    path("profiles/<uuid:pk>/", views.ProfileDetail.as_view()),
+    path("participants/", views.Participants.as_view()),
+    path("commercial/", views.Commercial.as_view()),
+    path("integrations/", views.Integration.as_view()),
+    path("public/invitation/", views.Invitation.as_view()),
+    path("public/action/", views.InvitationAction.as_view()),
+    path("public/challenge/", views.PublicChallenge.as_view()),
+    path("public/verify/", views.PublicVerification.as_view()),
+]

@@ -1,7 +1,7 @@
 from django.urls import path
 from . import exchange_v1
 from . import views as v
-from .capture_views import CaptureHealthAPIView
+from .capture_views import CaptureHealthAPIView, CaptureQueueHealthAPIView, CaptureQueueAPIView
 from .file_plan_views import FilePlanAPIView
 from .workspace_views import WorkspaceAPIView
 from .onlyoffice_views import OnlyOfficeReadinessAPIView, OnlyOfficeHealthAPIView
@@ -53,6 +53,8 @@ urlpatterns = [
     path("exchange/documents/<int:pk>/archive/", ExchangeArchiveAPIView.as_view()),
     path("documents/<int:pk>/versions/<int:number>/preview/", VersionPreviewAPIView.as_view()),
     path("capture-health/", CaptureHealthAPIView.as_view()),
+    path("capture-queue-health/", CaptureQueueHealthAPIView.as_view()),
+    path("capture-queue/", CaptureQueueAPIView.as_view()),
     path("choices/<slug:kind>/", ChoicesAPIView.as_view()),
     path("reports/registry/", v.RegistryReportAPIView.as_view()),
     path("governance/history/", v.GovernanceHistoryAPIView.as_view()),
@@ -63,7 +65,10 @@ urlpatterns = [
     path("saved-searches/", v.SavedSearchAPIView.as_view()),
     path("saved-searches/<int:pk>/", v.SavedSearchAPIView.as_view()),
     path("documents/", v.DocumentsAPIView.as_view()),
+    path("documents/browse/", v.DocumentBrowseAPIView.as_view()),
     path("documents/<int:pk>/", v.DocumentAPIView.as_view()),
+    path("documents/<int:pk>/history/<slug:kind>/", v.DocumentHistoryBrowseAPIView.as_view()),
+    path("documents/<int:pk>/history/versions/<int:number>/", v.DocumentVersionMetadataAPIView.as_view()),
     path("documents/<int:pk>/access-explanation/", AccessExplanationAPIView.as_view()),
     path("documents/<int:pk>/preservation-package/", PreservationPackageAPIView.as_view()),
     path("documents/<int:pk>/disposition-report/", DispositionReportAPIView.as_view()),

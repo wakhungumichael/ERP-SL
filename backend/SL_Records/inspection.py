@@ -67,32 +67,6 @@ def inspect_version(version):
 
 
 def verify_pdf(path):
-    try:
-        from asn1crypto import pem, x509
-        from pyhanko.pdf_utils.reader import PdfFileReader
-        from pyhanko.sign.validation import validate_pdf_signature, DocumentSecurityStore
-        from pyhanko.sign.validation.errors import NoDSSFoundError
-        from pyhanko_certvalidator import ValidationContext
-        with path.open("rb") as source:
-            reader = PdfFileReader(source)
-            signatures = reader.embedded_signatures
-            if not signatures:
-                return {"signature": "unsigned"}
-            roots = []
-            for location in getattr(settings, "RECORDS_SIGNATURE_TRUST_ROOTS", []):
-                data = Path(location).read_bytes()
-                if pem.detect(data):
-                    _, _, data = pem.unarmor(data)
-                roots.append(x509.Certificate.load(data))
-            if not roots:
-                return {"signature": "unverified", "signature_count": len(signatures), "note": "No approved signature trust roots are configured."}
-            context_options = dict(trust_roots=roots, allow_fetching=False, revocation_mode="hard-fail", crls=[], ocsps=[])
-            try:
-                context = DocumentSecurityStore.read_dss(reader).as_validation_context(context_options)
-            except NoDSSFoundError:
-                context = ValidationContext(**context_options)
-            statuses = [validate_pdf_signature(signature, signer_validation_context=context) for signature in signatures]
-            return {"signature": "verified" if all(status.bottom_line for status in statuses) else "invalid_or_untrusted",
-                    "signature_count": len(statuses), "note": "Offline validation against configured trust roots. Required revocation evidence must be locally available."}
-    except Exception:
-        return {"signature": "failed", "note": "Signature validation could not be completed. The uploaded signed-copy label is not verification."}
+    from Platform_Core.signature_verification import verify_pdf_signature
+    roots = getattr(settings, "RECORDS_SIGNATURE_TRUST_ROOTS", []) or getattr(settings, "DOCUMENT_SIGNATURE_TRUST_ROOTS", [])
+    return verify_pdf_signature(path, trust_roots=roots)

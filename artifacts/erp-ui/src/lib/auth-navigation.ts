@@ -1,6 +1,6 @@
 /** Public browser entry points. All other application routes require identity. */
 export function isPublicRoute(path: string): boolean {
-  return path === "/" || /^\/(?:login|landing|privacy|documents\/scan)(?:\/|$)/.test(path);
+  return path === "/" || /^\/(?:login|landing|privacy|documents\/scan|signing\/(?:invite|verify|register|activate))(?:\/|$)/.test(path);
 }
 
 export function safeReturnPath(value: string | null | undefined): string | null {

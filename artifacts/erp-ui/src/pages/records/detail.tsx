@@ -10,6 +10,7 @@ import {
   useDirtyForm,
 } from "./experience";
 import { PDFPreviewDialog } from "@/components/documents/pdf-preview-dialog";
+import { SignatureRequestDialog } from "@/components/documents/digital-signatures";
 import { VersionComparison } from "./version-comparison";
 import {
   DocumentFields,
@@ -18,6 +19,7 @@ import {
   documentValue,
 } from "./document-panels";
 import { DocumentHistory } from "./document-history";
+import { FileChecks } from "./file-checks";
 import { RecordFilePreview } from "./file-preview";
 import { OfficeEditor } from "./office-editor";
 import { OnlyOfficeEditor } from "./onlyoffice-editor";
@@ -75,7 +77,7 @@ export default function RecordDetail({ id }: { id: string }) {
   const params = new URLSearchParams(search);
   const returnCandidate = params.get("return") || "/records";
   const returnPath =
-    /^\/records(?:\/(?:registry|home|governance))?(?:\?|$)/.test(
+    /^\/records(?:\/(?:registry|home|governance|browse))?(?:\?|$)/.test(
       returnCandidate,
     )
       ? returnCandidate
@@ -120,7 +122,15 @@ export default function RecordDetail({ id }: { id: string }) {
   const [progress, setProgress] = useState<number | null>(null);
   const { toast } = useToast();
   const client = useQueryClient();
-  const query = useRecords<RecordDocument>(`documents/${id}/`);
+  const query = useRecords<RecordDocument>(`documents/${id}/?exclude_events=true&recent_versions=true`);
+  const [versionCursors, setVersionCursors] = useState<string[]>([""]);
+  const [versionPage, setVersionPage] = useState(0);
+  useEffect(() => { setVersionCursors([""]); setVersionPage(0); }, [id]);
+  const versionCursor = versionCursors[versionPage];
+  const versionParams = new URLSearchParams({ page_size: "5", ...(versionCursor ? { cursor: versionCursor } : {}) });
+  const versionHistory = useRecords<{ results: RecordDocument["versions"]; has_more: boolean; next_cursor: string | null }>(
+    `documents/${id}/history/versions/?${versionParams}`, activeTab === "versions",
+  );
   const recentKey = recentHistoryKey(user);
   useEffect(() => {
     if (isActive && query.data?.id) rememberDocument(recentKey, query.data.id);
@@ -128,9 +138,12 @@ export default function RecordDetail({ id }: { id: string }) {
   const config = useRecords<Config>("configuration/");
   const [action, setAction] = useState("");
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [signingOpen, setSigningOpen] = useState(false);
   const [sectionsOpen, setSectionsOpen] = useState(false);
+  const [comparisonOpen, setComparisonOpen] = useState(false);
   const [officeOpen, setOfficeOpen] = useState(false);
   const [selfHostedOfficeOpen, setSelfHostedOfficeOpen] = useState(false);
+  const [textEditorOpen, setTextEditorOpen] = useState(false);
   const selfHostedOffice = useRecords<{ editing_available: boolean }>("onlyoffice/availability/");
   const [preview, setPreview] = useState<
     RecordDocument["versions"][number] | null
@@ -407,95 +420,20 @@ export default function RecordDetail({ id }: { id: string }) {
   const showBlockers = mutable && blockers.length > 0;
   return (
     <div className="records-workspace records-document min-w-0">
-      <nav
-        aria-label="Document breadcrumb"
-        className="records-document-breadcrumb"
-      >
-        <Link href={returnPath}>
-          {returnPath.startsWith("/records/registry")
-            ? "Digital registry"
-            : "Documents"}
-        </Link>
-        <span aria-hidden="true"> / </span>
-        <span>{d.title}</span>
-      </nav>
       <header className="records-document-heading">
-        <div className="min-w-0">
-          <ERPPageTitle backHref={returnPath}>{d.title}</ERPPageTitle>
-          <p>
-            {d.reference} · Version {d.current_version}
-          </p>
-          <div className="records-document-statuses" aria-label="Document statuses">
-            <span>Record: <RecordStatus value={d.record_status} /></span>
-            <span>Approval: {d.workflow_status === "draft" ? <Badge variant="outline">Not submitted</Badge> : <RecordStatus value={d.workflow_status} />}</span>
-            <span>Confidentiality: <RecordStatus value={d.confidentiality} /></span>
-            {d.legal_hold && <span>Legal hold: <Badge variant="destructive">Active</Badge></span>}
-          </div>
-        </div>
+        <ERPPageTitle backHref={returnPath} title={d.title}>{d.title}</ERPPageTitle>
         <div className="records-document-heading-actions">
-          <fieldset
-            disabled={busy || query.isFetching}
-            className="records-document-primary"
-            aria-label="Primary document action"
-          >
-            {d.workflow_status === "in_progress" &&
-              hasPermission(user, "Platform_Core.approve_workflow") && (
-                <Button asChild>
-                  <Link
-                    href={
-                      d.review_id
-                        ? `/workflows/approvals?item=${d.review_id}`
-                        : "/workflows/approvals"
-                    }
-                  >
-                    Open approval inbox
-                  </Link>
-                </Button>
-              )}
-            {d.can_edit &&
-              d.record_status === "draft" &&
-              hasPermission(user, "SL_Records.register_document") && (
-                <Button onClick={() => openAction("register")}>Register</Button>
-              )}
-            {d.can_edit && mutable && (
-              <WorkflowForwardButton
-                key={`${id}-${d.current_version}-${d.workflow_status}`}
-                moduleSlug="records"
-                entityType="document"
-                entityId={Number(id)}
-                reference={d.reference}
-                title={d.title}
-                onForwarded={refresh}
-              />
-            )}
-            {d.can_edit && d.record_status === "registered" && (
-              <>
-                {d.workflow_status === "approved" && (
-                  <Button
-                    variant="outline"
-                    onClick={() => openAction("publish")}
-                  >
-                    Publish internally
-                  </Button>
-                )}
-                {["approved", "published"].includes(d.workflow_status) &&
-                  hasPermission(user, "SL_Records.declare_document") && (
-                    <Button onClick={() => openAction("declare")}>
-                      Declare official record
-                    </Button>
-                  )}
-              </>
-            )}
-          </fieldset>
           <Popover open={actionsOpen} onOpenChange={setActionsOpen}>
             <PopoverTrigger asChild>
               <Button
-                variant="ghost"
-                size="icon"
+                variant="outline"
+                size="sm"
+                className="records-document-actions-trigger"
                 aria-label="More document actions"
                 title="More document actions"
               >
                 <MoreHorizontal aria-hidden="true" />
+                Actions
               </Button>
             </PopoverTrigger>
             <PopoverContent
@@ -514,6 +452,63 @@ export default function RecordDetail({ id }: { id: string }) {
                 aria-label="Document actions"
                 className="records-document-action-list"
               >
+                <fieldset
+                  disabled={busy || query.isFetching}
+                  className="records-document-primary"
+                  aria-label="Primary document action"
+                >
+                  {d.workflow_status === "in_progress" &&
+                    hasPermission(user, "Platform_Core.approve_workflow") && (
+                      <Button asChild>
+                        <Link
+                          href={
+                            d.review_id
+                              ? `/workflows/approvals?item=${d.review_id}`
+                              : "/workflows/approvals"
+                          }
+                        >
+                          Open approval inbox
+                        </Link>
+                      </Button>
+                    )}
+                  {d.can_edit &&
+                    d.record_status === "draft" &&
+                    hasPermission(user, "SL_Records.register_document") && (
+                      <Button onClick={() => openAction("register")}>Register</Button>
+                    )}
+                  {d.can_edit && d.record_status === "registered" && (
+                    <>
+                      {d.workflow_status === "approved" && (
+                        <Button
+                          variant="outline"
+                          onClick={() => openAction("publish")}
+                        >
+                          Publish internally
+                        </Button>
+                      )}
+                      {["approved", "published"].includes(d.workflow_status) &&
+                        hasPermission(user, "SL_Records.declare_document") && (
+                          <Button onClick={() => openAction("declare")}>
+                            Declare official record
+                          </Button>
+                        )}
+                    </>
+                  )}
+                </fieldset>
+                <Button asChild variant="outline">
+                  <Link href={returnPath}>Back to results</Link>
+                </Button>
+                {d.can_edit && mutable && (
+                  <Button variant="outline" onClick={() => openAction("version")}>Upload new version</Button>
+                )}
+                {currentFile && d.record_status !== "disposed" && /\.pdf$/i.test(currentFile.original_name) && (
+                  <Button variant="outline" onClick={() => setPreview(currentFile)}>Open full PDF viewer</Button>
+                )}
+                {d.can_edit && mutable && !d.legal_hold && !d.checked_out_by && currentFile && /\.pdf$/i.test(currentFile.original_name) && hasPermission(user, "Platform_Core.request_digital_signature") && <Button variant="outline" onClick={() => setSigningOpen(true)}>Request digital signature</Button>}
+                {hasPermission(user, "Platform_Core.request_digital_signature") || hasPermission(user, "Platform_Core.apply_digital_signature") ? <Button asChild variant="outline"><Link href="/platform/signatures">Signature requests</Link></Button> : null}
+                {d.can_edit && mutable && !d.legal_hold && !d.checked_out_by && currentFile && /\.txt$/i.test(currentFile.original_name) && (
+                  <Button variant="outline" onClick={() => setTextEditorOpen(true)}>Edit text</Button>
+                )}
                 {d.can_edit && currentFile && /\.(docx|xlsx|pptx|csv)$/i.test(currentFile.original_name) && mutable && !d.legal_hold && selfHostedOffice.data?.editing_available && <Button variant="outline" onClick={() => setSelfHostedOfficeOpen(true)}>Edit document</Button>}
                 {d.can_edit && currentFile && /\.(docx|xlsx|pptx)$/i.test(currentFile.original_name) && (
                   <>
@@ -592,94 +587,11 @@ export default function RecordDetail({ id }: { id: string }) {
           </Popover>
         </div>
       </header>
-      <nav className="records-document-utilities" aria-label="Document tools">
-        <Button asChild variant="outline">
-          <Link href={returnPath}>Back to results</Link>
-        </Button>
-        {d.can_edit && mutable && !d.legal_hold && currentFile && /\.(docx|xlsx|pptx|csv)$/i.test(currentFile.original_name) && (
-          <OnlyOfficeEditor documentId={d.id} refresh={() => query.refetch()} open={selfHostedOfficeOpen} onOpenChange={setSelfHostedOfficeOpen} />
-        )}
-        {d.can_edit && mutable && !d.legal_hold && !d.checked_out_by && currentFile && /\.txt$/i.test(currentFile.original_name) && (
-          <TextEditor documentId={d.id} refresh={() => query.refetch()} />
-        )}
-        {currentFile &&
-          d.record_status !== "disposed" &&
-          /\.pdf$/i.test(currentFile.original_name) && (
-            <Button variant="outline" onClick={() => setPreview(currentFile)}>
-              Open full PDF viewer
-            </Button>
-          )}
-        {d.can_edit && mutable && (
-          <Button
-            variant="outline"
-            disabled={busy || query.isFetching}
-            onClick={() => openAction("version")}
-          >
-            Upload new version
-          </Button>
-        )}
-      </nav>
-      {(showBlockers ||
-        d.checked_out_by ||
-        d.workflow_status === "in_progress" ||
-        d.record_status === "disposed" ||
-        d.record_status === "disposition_pending") && (
-        <section
-          className="records-document-notice"
-          aria-label="Document controls"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            {d.checked_out_by && <Badge variant="outline">Checked out</Badge>}
-            {d.workflow_status === "in_progress" && (
-              <span>
-                Version {d.current_version} is in review. Details and files are
-                protected until review finishes.
-              </span>
-            )}
-            {d.record_status === "disposed" && (
-              <span>
-                Retrieval blocked after disposition. Original files and history
-                are retained.
-              </span>
-            )}
-            {d.record_status === "disposition_pending" && (
-              <span>
-                Disposition requires a distinct authorized second officer.
-              </span>
-            )}
-          </div>
-          {showBlockers && (
-            <div>
-              <p className="font-medium">
-                {d.record_status === "draft" ? "Registration" : "Approval"}{" "}
-                needs attention
-              </p>
-              <ul className="list-inside list-disc">
-                {blockers.map(([key, message]) => (
-                  <li key={key}>
-                    <button
-                      type="button"
-                      className="text-left underline"
-                      onClick={() => {
-                        if (key === "file_inspection") setTab("versions");
-                        else if (d.can_edit && mutable)
-                          openAction(
-                            key === "file"
-                              ? "version"
-                              : key === "checkout"
-                                ? "checkin"
-                                : "edit",
-                          );
-                      }}
-                    >
-                      {readable(key.replace("metadata.", ""))}: {message}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </section>
+      {d.can_edit && mutable && !d.legal_hold && currentFile && /\.(docx|xlsx|pptx|csv)$/i.test(currentFile.original_name) && (
+        <OnlyOfficeEditor documentId={d.id} refresh={() => query.refetch()} open={selfHostedOfficeOpen} onOpenChange={setSelfHostedOfficeOpen} showTrigger={false} />
+      )}
+      {d.can_edit && mutable && !d.legal_hold && !d.checked_out_by && currentFile && /\.txt$/i.test(currentFile.original_name) && (
+        <TextEditor documentId={d.id} refresh={() => query.refetch()} open={textEditorOpen} onOpenChange={setTextEditorOpen} showTrigger={false} />
       )}
       <div className="records-document-layout">
         <section className="records-document-viewer" aria-label="Current file">
@@ -690,6 +602,8 @@ export default function RecordDetail({ id }: { id: string }) {
                 name={currentFile.original_name}
                 presentation="document"
                 showThumbnails
+                canEdit={d.can_edit && mutable && !d.legal_hold}
+                onEdited={refresh}
               />
             )
           ) : (
@@ -707,7 +621,7 @@ export default function RecordDetail({ id }: { id: string }) {
           <Tabs value={activeTab} onValueChange={setTab}>
             <TabsList className="records-document-tabs">
               <TabsTrigger value="metadata">Details</TabsTrigger>
-              <TabsTrigger value="versions">Versions ({d.versions.length})</TabsTrigger>
+              <TabsTrigger value="versions">Versions</TabsTrigger>
               <TabsTrigger value="history">History</TabsTrigger>
               <TabsTrigger value="protection">Access & holds</TabsTrigger>
               <Popover open={sectionsOpen} onOpenChange={setSectionsOpen}>
@@ -758,10 +672,100 @@ export default function RecordDetail({ id }: { id: string }) {
               </Popover>
             </TabsList>
             <TabsContent value="metadata" className="records-document-details">
+              {d.can_edit && mutable && (
+                <fieldset
+                  disabled={busy || query.isFetching}
+                  className="records-document-detail-actions"
+                  aria-label="Document approval"
+                >
+                  <WorkflowForwardButton
+                    key={`${id}-${d.current_version}-${d.workflow_status}`}
+                    moduleSlug="records"
+                    entityType="document"
+                    entityId={Number(id)}
+                    reference={d.reference}
+                    title={d.title}
+                    onForwarded={refresh}
+                  />
+                <Button
+                  variant="outline"
+                  className="records-document-edit"
+                  onClick={() => openAction("edit")}
+                >
+                  Edit details
+                </Button>
+                </fieldset>
+              )}
+              {(showBlockers ||
+                d.checked_out_by ||
+                d.workflow_status === "in_progress" ||
+                d.record_status === "disposed" ||
+                d.record_status === "disposition_pending") && (
+                <section
+                  className="records-document-notice"
+                  aria-label="Document controls"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    {d.checked_out_by && <Badge variant="outline">Checked out</Badge>}
+                    {d.workflow_status === "in_progress" && (
+                      <span>
+                        Version {d.current_version} is in review. Details and files are
+                        protected until review finishes.
+                      </span>
+                    )}
+                    {d.record_status === "disposed" && (
+                      <span>
+                        Retrieval blocked after disposition. Original files and history
+                        are retained.
+                      </span>
+                    )}
+                    {d.record_status === "disposition_pending" && (
+                      <span>
+                        Disposition requires a distinct authorized second officer.
+                      </span>
+                    )}
+                  </div>
+                  {showBlockers && (
+                    <div>
+                      <p className="font-medium">
+                        {d.record_status === "draft" ? "Registration" : "Approval"}{" "}
+                        needs attention
+                      </p>
+                      <ul className="list-inside list-disc">
+                        {blockers.map(([key, message]) => (
+                          <li key={key}>
+                            <button
+                              type="button"
+                              className="text-left underline"
+                              onClick={() => {
+                                if (key === "file_inspection") setTab("versions");
+                                else if (d.can_edit && mutable)
+                                  openAction(
+                                    key === "file"
+                                      ? "version"
+                                      : key === "checkout"
+                                        ? "checkin"
+                                        : "edit",
+                                  );
+                              }}
+                            >
+                              {readable(key.replace("metadata.", ""))}: {message}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </section>
+              )}
               <DocumentFields
                 label="Key document details"
-                pageSize={8}
+                pageSize={14}
                 fields={Object.entries({
+                  Title: d.title,
+                  Reference: d.reference,
+                  "Current version": `Version ${d.current_version}`,
+                  "Legal hold": d.legal_hold ? "Active" : "None",
                   "Record status":
                     d.record_status === "record"
                       ? "Official record"
@@ -790,15 +794,7 @@ export default function RecordDetail({ id }: { id: string }) {
                   "Access policy": d.role_restricted ? "Roles with classified document permission" : "Standard document access",
                 })}
               />
-              {d.can_edit && mutable && (
-                <Button
-                  variant="outline"
-                  className="records-document-edit"
-                  onClick={() => openAction("edit")}
-                >
-                  Edit details
-                </Button>
-              )}
+
             </TabsContent>
             <TabsContent
               value="additional"
@@ -1026,7 +1022,8 @@ export default function RecordDetail({ id }: { id: string }) {
                 </ERPPanel>
               </DocumentSection>
             </TabsContent>
-            <TabsContent value="versions" className="space-y-3">
+            <TabsContent value="versions" className="records-document-versions space-y-3">
+              <div className="records-version-toolbar">
               {d.record_status !== "disposed" && (
                 <Button
                   variant="outline"
@@ -1050,20 +1047,24 @@ export default function RecordDetail({ id }: { id: string }) {
                 </Button>
               )}
 
-              {d.versions.length > 1 && d.record_status !== "disposed" && (
-                <DocumentSection
-                  title="Version comparison"
-                  summary="Compare two saved versions side by side and review available text differences."
-                  label="Compare versions"
-                >
-                  <VersionComparison document={d} />
-                </DocumentSection>
+              {d.current_version > 1 && d.record_status !== "disposed" && (
+                <Button variant="outline" size="sm" onClick={() => setComparisonOpen(true)}>Compare versions</Button>
               )}
+              <Dialog open={comparisonOpen && isActive} onOpenChange={setComparisonOpen}>
+                <DialogContent className="max-w-6xl">
+                  <DialogHeader><DialogTitle>Version comparison</DialogTitle></DialogHeader>
+                  {comparisonOpen && <VersionComparison document={d} onReviewChecks={() => { setComparisonOpen(false); setTab("versions"); }} />}
+                </DialogContent>
+              </Dialog>
 
-              <DocumentPager
+              </div>
+              {versionHistory.isLoading && <p role="status">Loading versions…</p>}
+              {versionHistory.isError && <div role="alert"><p>{versionHistory.error.message}</p><Button variant="outline" size="sm" onClick={() => { setVersionCursors([""]); if (versionPage === 0) void versionHistory.refetch(); else setVersionPage(0); }}>Start again</Button></div>}
+              {versionHistory.data && versionHistory.data.results.length > 0 && <DocumentPager
+                key={versionPage}
                 label="Versions"
                 pageSize={1}
-                items={d.versions.map((v) => (
+                items={(versionHistory.data?.results || []).map((v) => (
                   <DocumentSection
                     key={v.id}
                     title={`Version ${v.number}${v.number === d.current_version ? " (current)" : ""}`}
@@ -1106,7 +1107,7 @@ export default function RecordDetail({ id }: { id: string }) {
                   >
                     <div
                       key={v.id}
-                      className="min-w-0 space-y-3 rounded-xl border border-border/70 bg-card p-4 shadow-sm"
+                      className="records-version-details min-w-0 space-y-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0 break-words font-medium">
@@ -1158,24 +1159,27 @@ export default function RecordDetail({ id }: { id: string }) {
                         {v.extraction_status === "complete"
                           ? "Text searchable"
                           : v.extraction_status === "partial"
-                            ? "Partially searchable - OCR or page limits apply"
+                            ? "Some pages are searchable"
                             : v.extraction_status === "pending"
-                              ? "Text search pending"
+                              ? "Preparing text search"
                               : v.extraction_status === "ocr_disabled"
-                                ? "OCR disabled by the captured profile"
+                                ? "Text search is turned off"
                                 : v.extraction_status === "unsupported"
-                                  ? "Content search unavailable for this format"
-                                  : "Text search unavailable - extraction failed"}
+                                  ? "Text search is not available for this file type"
+                                  : "Text search preparation could not finish"}
                       </p>
                       {v.capture_settings?.profile_name && (
+                        <details>
+                        <summary className="text-xs">Capture information</summary>
                         <p className="text-xs text-muted-foreground">
                           Capture profile: {v.capture_settings.profile_name} ·
-                          OCR{" "}
+                          Text recognition{" "}
                           {v.capture_settings.ocr_enabled
                             ? v.capture_settings.ocr_language
                             : "disabled"}{" "}
                           · Up to {v.capture_settings.max_pages} pages
                         </p>
+                        </details>
                       )}
                       {["failed", "partial"].includes(v.extraction_status) &&
                         d.can_edit &&
@@ -1209,24 +1213,9 @@ export default function RecordDetail({ id }: { id: string }) {
                           </Button>
                         )}
                       <div className="space-y-1 text-sm">
-                        <p>
-                          File safety check:{" "}
-                          {readable(
-                            String(v.inspection?.malware || "not_configured"),
-                          )}
-                          . Signature check:{" "}
-                          {readable(
-                            String(v.inspection?.signature || "not_checked"),
-                          )}
-                          .
-                        </p>
-                        {v.inspection?.note && (
-                          <p className="text-muted-foreground">
-                            {String(v.inspection.note)}
-                          </p>
-                        )}
+                        <FileChecks version={v} />
                         {d.can_edit &&
-                          v.number === d.current_version &&
+                          hasPermission(user, "SL_Records.change_document") &&
                           d.record_status !== "disposed" && (
                             <Button
                               variant="outline"
@@ -1240,36 +1229,39 @@ export default function RecordDetail({ id }: { id: string }) {
                                     {
                                       reason:
                                         "Check file safety and refresh searchable text",
+                                      version: v.number,
                                     },
                                   );
                                   await refresh();
                                   toast({
-                                    title: "File inspection queued",
+                                    title: "File checks requested",
                                     description:
-                                      "The file will be checked in the background. Check its safety and signature results here.",
+                                      "The checks will run in the background. Return here to see the results and check time.",
                                   });
                                 } catch (error) {
                                   toast({
-                                    title: "Inspection could not be queued",
+                                    title: "File checks could not be requested",
                                     description: (error as Error).message,
                                     variant: "destructive",
                                   });
                                 }
                               }}
                             >
-                              Check file safety
+                              Run file checks
                             </Button>
                           )}
                       </div>
                       <details className="text-xs">
-                        <summary>File fingerprint</summary>
+                        <summary>Additional file information</summary>
+                        <p>File reference used to confirm the saved contents are unchanged:</p>
                         <code className="break-all">{v.sha256}</code>
                       </details>
                     </div>
                   </DocumentSection>
                 ))}
-              />
-              {!d.versions.length && (
+              />}
+              {versionHistory.data && (versionPage > 0 || versionHistory.data.has_more) && <nav className="records-history-pagination" aria-label="Version batches"><span>Batch {versionPage + 1}</span><Button variant="outline" size="sm" disabled={versionPage === 0 || versionHistory.isFetching} onClick={() => setVersionPage(versionPage - 1)}>Previous versions</Button><Button variant="outline" size="sm" disabled={!versionHistory.data.has_more || !versionHistory.data.next_cursor || versionHistory.isFetching} onClick={() => { const next = versionHistory.data?.next_cursor; if (next) { setVersionCursors(current => [...current.slice(0, versionPage + 1), next]); setVersionPage(versionPage + 1); } }}>Older versions</Button></nav>}
+              {versionHistory.data && !versionHistory.data.results.length && versionPage === 0 && (
                 <p>
                   Upload the first version before registering this document.
                 </p>
@@ -1601,8 +1593,8 @@ export default function RecordDetail({ id }: { id: string }) {
               <DocumentHistory
                 key={id}
                 document={d}
-                events={d.events}
-                isActive={isActive}
+                onReviewChecks={() => setTab("versions")}
+                isActive={isActive && activeTab === "history"}
                 canViewRecord={
                   hasPermission(user, "Platform_Core.view_tenant_audit_logs") ||
                   hasPermission(user, "Platform_Core.view_global_audit_logs")
@@ -1648,6 +1640,7 @@ export default function RecordDetail({ id }: { id: string }) {
             );
         }}
       />
+      <SignatureRequestDialog open={signingOpen && isActive} onOpenChange={setSigningOpen} title={d.title} recordId={d.id} version={d.current_version} onRequested={() => query.refetch()}/>
       <Dialog
         dirtyTracking="caller"
         open={!!action && isActive}
@@ -1662,6 +1655,7 @@ export default function RecordDetail({ id }: { id: string }) {
             </DialogTitle>
           </DialogHeader>
           <form onSubmit={submit} className="space-y-4">
+            {action === "archive" && <p className="text-sm text-muted-foreground">Archiving keeps this official record for reference and retention. It does not compress, delete or move the original file, and it does not free storage space.</p>}
             <ErrorSummary
               error={formError}
               onField={(key) => {

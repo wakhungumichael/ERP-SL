@@ -251,7 +251,7 @@ class AccessExplanationAPIView(RecordsAPIView):
 class PreservationPackageAPIView(RecordsAPIView):
     def get(self, request, pk):
         from SL_Records.preservation import preservation_package
-        return preservation_package(self.document(pk))
+        return preservation_package(self.document(pk), request.user)
 
 
 class DispositionReportAPIView(RecordsAPIView):
@@ -262,8 +262,10 @@ class DispositionReportAPIView(RecordsAPIView):
         document = self.document(pk)
         require(request.user, "dispose_document")
         events = list(document.events.filter(action__in=["declare", "hold", "release-hold", "request-disposition", "approve-disposition"]).values("action", "actor__username", "created_at", "reason", "snapshot"))
+        from SL_Records.access import filter_event_document_references
+        filter_event_document_references(events, request.user)
         response = HttpResponse(json.dumps({"reference": document.reference, "record_status": document.record_status, "retention_due": document.retention_due, "events": events,
-            "physical_destruction_performed": False, "note": "Repository disposition evidence only. This is not a certified physical destruction report."}, cls=DjangoJSONEncoder, indent=2), content_type="application/json")
+            "physical_destruction_performed": False, "note": "Repository disposition evidence only. Related record and work references are limited to the exporter's current access. This is not a certified physical destruction report."}, cls=DjangoJSONEncoder, indent=2), content_type="application/json")
         response["Content-Disposition"] = f'attachment; filename="record-{document.pk}-disposition-evidence.json"'
         response["Cache-Control"] = "private, no-store"
         return response

@@ -62,6 +62,8 @@ function ScopedWorkspace({
   });
   const current = useRef(state);
   const [labels, setLabels] = useState<Record<string, string>>({});
+  const labelsRef = useRef(labels);
+  labelsRef.current = labels;
   const dirtySources = useRef(new Map<string, Set<string>>());
   const commit = useCallback(
     (action: WorkspaceAction, external = false) => {
@@ -133,9 +135,46 @@ function ScopedWorkspace({
     },
     [commit],
   );
-  const open = useCallback((path: string) => commit({ type: "open", path }), [commit]);
+  const open = useCallback((path: string) => {
+    const requested = workspacePath(path);
+    const target = current.current.tabs.find((tab) => tab.root === requested || tabPath(tab) === requested);
+    if (target?.dirty && tabPath(target) !== requested &&
+        tabPath(target).split("?")[0] === requested.split("?")[0]) {
+      if (!window.confirm("Leave this section and discard unsaved changes?")) return;
+    }
+    commit({ type: "open", path: requested });
+  }, [commit]);
   const select = useCallback((id: string) => commit({ type: "select", id }), [commit]);
-  const navigate = useCallback((id: string, path: string, replace?: boolean) => commit({ type: "navigate", id, path, replace }), [commit]);
+  const navigate = useCallback((id: string, path: string, replace?: boolean) => {
+    const requested = workspacePath(path);
+    const plain = requested.split("?")[0];
+    const source = current.current.tabs.find((tab) => tab.id === id);
+    // Menu roots identify separate workspaces. Keep the source mounted so its
+    // open forms and scroll position survive a link to another workspace.
+    const roots = [...Object.keys(labelsRef.current), "/platform/organization-settings", "/platform/signatures"];
+    const rootFor = (value: string) => roots
+      .filter((root) => value === root || value.startsWith(`${root}/`))
+      .sort((a, b) => b.length - a.length)[0];
+    const destinationRoot = rootFor(plain);
+    const sourceRoot = source && rootFor(source.root.split("?")[0]);
+    if (destinationRoot && source && destinationRoot !== sourceRoot && requested !== "/home") {
+      const target = current.current.tabs.find((tab) => tab.root.split("?")[0] === destinationRoot);
+      if (target && (!target.dirty || tabPath(target) === requested)) {
+        commit({ type: "select", id: target.id });
+        commit({ type: "navigate", id: target.id, path: requested, replace });
+      } else if (!target) {
+        commit({ type: "open", path: requested });
+      } else {
+        // Preserve an unsaved destination tab rather than changing its page.
+        commit({ type: "open-new", path: requested });
+      }
+      return;
+    }
+    if (source?.dirty && tabPath(source) !== requested &&
+        tabPath(source).split("?")[0] === plain &&
+        !window.confirm("Leave this section and discard unsaved changes?")) return;
+    commit({ type: "navigate", id, path: requested, replace });
+  }, [commit]);
   const travel = useCallback((id: string, delta: number) => commit({ type: "travel", id, delta }), [commit]);
   const move = useCallback((id: string, index: number) => commit({ type: "move", id, index }), [commit]);
   const close = useCallback((ids: string[]) => {

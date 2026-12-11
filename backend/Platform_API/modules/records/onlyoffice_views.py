@@ -7,6 +7,7 @@ from django.conf import settings
 from rest_framework.response import Response
 
 from SL_Records.access import require
+from SL_Records.onlyoffice_security import document_server_parts
 from .views import RecordsAPIView
 
 
@@ -24,7 +25,7 @@ def https_origin(value):
 
 def prerequisites():
     return {
-        'document_server': bool(https_origin(getattr(settings, 'RECORDS_ONLYOFFICE_URL', ''))),
+        'document_server': bool(document_server_parts(getattr(settings, 'RECORDS_ONLYOFFICE_URL', ''))),
         'jwt_secret': len(getattr(settings, 'RECORDS_ONLYOFFICE_JWT_SECRET', '')) >= 32,
         'erp_https': bool(https_origin(getattr(settings, 'RECORDS_PUBLIC_URL', ''))),
         'callback_https': bool(https_origin(getattr(settings, 'RECORDS_ONLYOFFICE_ERP_ORIGIN', ''))),
@@ -48,7 +49,7 @@ class OnlyOfficeReadinessAPIView(RecordsAPIView):
 class OnlyOfficeHealthAPIView(RecordsAPIView):
     def post(self, request):
         require(request.user, 'manage_record_configuration')
-        origin = https_origin(getattr(settings, 'RECORDS_ONLYOFFICE_URL', ''))
+        origin = document_server_parts(getattr(settings, 'RECORDS_ONLYOFFICE_URL', ''))
         if not origin:
             return Response({'reachable': False, 'detail': 'Configure a valid HTTPS document server origin.'}, status=400)
         connection = None
@@ -56,7 +57,7 @@ class OnlyOfficeHealthAPIView(RecordsAPIView):
             ca_cert = getattr(settings, 'RECORDS_ONLYOFFICE_CA_CERT', '')
             options = {'context': ssl.create_default_context(cafile=ca_cert)} if ca_cert else {}
             connection = http.client.HTTPSConnection(origin[0], port=origin[1], timeout=5, **options)
-            connection.request('GET', '/healthcheck', headers={'Accept': 'text/plain'})
+            connection.request('GET', origin[2] + '/healthcheck', headers={'Accept': 'text/plain'})
             result = connection.getresponse()
             body = result.read(65)
             healthy = result.status == 200 and body.strip().lower() == b'true'

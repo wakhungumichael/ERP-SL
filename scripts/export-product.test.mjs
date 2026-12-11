@@ -29,6 +29,27 @@ assert.deepEqual(
 );
 
 assert.deepEqual(resolveProfile("edrms").modules, ["platform-core", "records"]);
+assert.deepEqual(resolveProfile("siem").modules, ["platform-core", "siem"]);
+const siemApp = productApp(fs.readFileSync("artifacts/erp-ui/src/App.tsx", "utf8"), resolveProfile("siem"));
+const siemMenuSource = fs.readFileSync("artifacts/erp-ui/src/pages/siem/navigation.ts", "utf8");
+const siemMenu = JSON.parse(siemMenuSource.split(" = ")[1].trim().replace(/;$/, ""));
+assert.deepEqual(siemMenu.map(section => section.title), ["Overview", "Security operations", "Endpoint management", "Threat & vulnerability", "Security monitoring", "Compliance & assurance", "Reports & analytics", "Training & support", "Configurations"]);
+assert.equal(siemMenu.flatMap(section => section.items).length, 30);
+for (const section of siemMenu) for (const item of section.items) {
+  assert.ok(siemApp.includes(`path="${item.path}"`), `Missing packaged SIEM menu destination: ${item.path}`);
+}
+assert.match(siemApp, /path="\/siem"/);
+assert.match(siemApp, /path="\/dashboard"><SiemWorkspace/);
+assert.doesNotMatch(siemApp, /from ["']@\/pages\/(records|signing|weighbridge)\//);
+const siemPreview = exportProduct("siem", `output/products/siem-contract-${crypto.randomUUID()}`, {dryRun: true});
+assert.equal(siemPreview.dryRun, true);
+assert.deepEqual(resolveProfile("signatures").modules, ["platform-core", "digital-signatures"]);
+const signingPreview = exportProduct("signatures", `output/products/signing-contract-${crypto.randomUUID()}`, {dryRun: true});
+assert.equal(signingPreview.dryRun, true);
+const signingApp = productApp(fs.readFileSync("artifacts/erp-ui/src/App.tsx", "utf8"), resolveProfile("signatures"));
+assert.match(signingApp, /path="\/signing"/);
+assert.match(signingApp, /path="\/dashboard"><SigningWorkspace/);
+assert.doesNotMatch(signingApp, /from ["']@\/pages\/records\//);
 assert.throws(() => resolveProfile("unknown"), /Unknown product profile/);
 assert.throws(
   () =>
@@ -54,6 +75,14 @@ const app = productApp(
   fs.readFileSync("artifacts/erp-ui/src/App.tsx", "utf8"),
   resolveProfile("edrms"),
 );
+// Shared organization settings must survive route pruning for self-hosted
+// profiles, including the selected Metrix module composition. This checks
+// routing only and does not enable or bypass standalone packaging acceptance.
+for (const profile of [resolveProfile('edrms'), { id: 'metrix', modules: ['platform-core', 'sales', 'crm', 'inventory', 'hr-payroll', 'weighbridge'] }]) {
+  const sharedApp = productApp(fs.readFileSync('artifacts/erp-ui/src/App.tsx', 'utf8'), profile);
+  assert.match(sharedApp, /path="\/platform\/organization-settings"/);
+  assert.match(sharedApp, /<OrganizationSettings\s*\//);
+}
 assert.doesNotMatch(
   app,
   /from ["']@\/pages\/(?:hr|projects|accounting|weighbridge|procurement|crm|sales)\//,
@@ -105,6 +134,18 @@ assert.match(clientProduct, /"profile": "edrms"/);
 assert.match(app, /path="\/platform\/system-updates"/);
 for (const file of [
   "docs/PRODUCT_UPDATES.md",
+  "docs/DIGITAL_SIGNATURES.md",
+  "docs/EDRMS_STORAGE_AND_LOADING.md",
+  "backend/Platform_Core/digital_signatures.py",
+  "backend/Platform_Core/signature_models.py",
+  "backend/Platform_Core/signature_verification.py",
+  "backend/Platform_Core/malware.py",
+  "backend/Platform_API/modules/platform/digital_signatures.py",
+  "backend/product_migrations/edrms/Platform_Core/0006_digital_signatures.py",
+  "backend/product_migrations/edrms/Platform_Core/0007_digital_signatures_menu.py",
+  "backend/product_migrations/edrms/SL_Records/0004_document_browse_indexes.py",
+  "artifacts/erp-ui/src/components/documents/digital-signatures.tsx",
+  "artifacts/erp-ui/src/pages/platform/signatures.tsx",
   "docs/CENTRAL_RELEASE_CONTROL.md",
   "docs/DEPLOYMENT_SERVERS_AND_LICENSING.md",
   "deployment/products/compose.onlyoffice.yml",
@@ -170,6 +211,48 @@ assert.doesNotMatch(
   /slabs321/,
 );
 assert.throws(() => exportProduct("edrms", output), /already exists/);
+const siemOutput = `output/products/siem-export-contract-${crypto.randomUUID()}`;
+exportProduct("siem", siemOutput);
+const siemManifest = JSON.parse(
+  fs.readFileSync(path.join(siemOutput, "PRODUCT.json"), "utf8"),
+);
+const siemFiles = new Set(siemManifest.files.map((item) => item.path));
+assert.equal(siemFiles.has("backend/Platform_Core/signature_models.py"), false);
+assert.equal(
+  siemFiles.has(
+    "backend/product_migrations/edrms/Platform_Core/0006_digital_signatures.py",
+  ),
+  false,
+);
+assert.equal(
+  siemFiles.has(
+    "backend/product_migrations/edrms/Platform_Core/0007_digital_signatures_menu.py",
+  ),
+  false,
+);
+assert.equal(siemFiles.has("docs/DIGITAL_SIGNATURES.md"), false);
+assert.equal(
+  [...siemFiles].some((file) => /^backend\/.*(?:signature|signing)/i.test(file)),
+  false,
+);
+assert.doesNotMatch(
+  fs.readFileSync(
+    path.join(siemOutput, "backend/Platform_Core/models.py"),
+    "utf8",
+  ),
+  /signature_models/,
+);
+assert.doesNotMatch(
+  fs.readFileSync(
+    path.join(siemOutput, "backend/Platform_API/modules/platform/urls.py"),
+    "utf8",
+  ),
+  /digital_signatures|digital-signatures/,
+);
+assert.doesNotMatch(
+  fs.readFileSync(path.join(siemOutput, "artifacts/erp-ui/src/App.tsx"), "utf8"),
+  /import (?:DigitalSignatures|SigningWorkspace)|<Route path="(?:\/platform\/signatures|\/signing)"/,
+);
 console.log(
   "PASS: dependency closure, unknown modules and cycles, safe output boundary, dynamic route stripping, product dashboard, dry run, excluded source/private files and immutable releases.",
 );

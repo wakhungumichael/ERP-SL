@@ -29,6 +29,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from PIL import Image, UnidentifiedImageError
+from .transaction_filters import apply_column_filters
 
 from Platform_Core.documents import render_business_document, render_transaction_receipt
 from Platform_Core.receipt_time import format_receipt_datetime, receipt_timezone
@@ -1241,14 +1242,6 @@ class TransactionListCreateView(generics.ListCreateAPIView):
             qs = qs.filter(Q(created_by_id=actor_user_id) | Q(last_modified_by_id=actor_user_id))
         if weight_type := params.get("weight_type"):
             qs = qs.filter(weight_type=weight_type)
-        if search := params.get("search"):
-            qs = qs.filter(
-                Q(vehicle__number_plate__icontains=search) |
-                Q(customer__name__icontains=search) |
-                Q(operator__icontains=search) |
-                Q(driver_name__icontains=search) |
-                Q(driver_phone__icontains=search)
-            )
 
         # ── Date / time range filter ────────────────────────────────────────
         # date_field choices: created_at | gross_weight_date | tare_weight_date | updated_at
@@ -1287,7 +1280,7 @@ class TransactionListCreateView(generics.ListCreateAPIView):
             except Exception:
                 pass
 
-        return qs
+        return apply_column_filters(qs, params)
 
     def perform_create(self, serializer):
         user_tenant = _get_request_user_tenant(self.request.user)
@@ -1374,6 +1367,13 @@ class TransactionDetailView(generics.RetrieveUpdateAPIView):
     prevents cross-tenant IDOR without leaking object existence.
     """
     serializer_class = TransactionSerializer
+
+    def retrieve(self, request, *args, **kwargs):
+        from SL_Weighbridge.pricing_review import review_charge
+        obj = self.get_object()
+        data = dict(self.get_serializer(obj).data)
+        data['pricing_review'] = review_charge(obj)
+        return Response(data)
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
@@ -2268,77 +2268,10 @@ class TransactionExportCSVView(APIView):
             or has_active_permission(request.user, "SL_Weighbridge.can_export_transaction")
         ):
             return Response({"error": "You do not have permission to export weighbridge reports."}, status=status.HTTP_403_FORBIDDEN)
-        qs = Transaction.objects.select_related(
-            "branch", "customer", "vehicle", "item", "vehicle_type", "created_by", "last_modified_by"
-        ).order_by("-created_at")
-
-        # ── Tenant scoping ────────────────────────────────────────────────────
-        # CSV exports are scoped identically to the list view:
-        # - Superusers export globally
-        # - Profiled non-superusers export only their tenant's transactions
-        # - Profileless non-superusers export nothing (deny-all)
-        qs = _apply_tenant_filter(qs, request.user)
-        qs = _apply_transaction_visibility_scope(qs, request.user)
-
-        params = request.query_params
-        from django.db.models import Q
-
-        if branch_id := params.get("branch_id"):
-            qs = qs.filter(branch_id=branch_id)
-        if s := params.get("status"):
-            qs = qs.filter(status=s)
-        if ps := params.get("payment_status"):
-            qs = qs.filter(payment_status=ps)
-        if wt := params.get("weight_type"):
-            qs = qs.filter(weight_type=wt)
-        if cid := params.get("customer_id"):
-            qs = qs.filter(customer_id=cid)
-        if actor_user_id := params.get("actor_user_id"):
-            qs = qs.filter(Q(created_by_id=actor_user_id) | Q(last_modified_by_id=actor_user_id))
-        if search := params.get("search"):
-            qs = qs.filter(
-                Q(vehicle__number_plate__icontains=search)
-                | Q(customer__name__icontains=search)
-                | Q(operator__icontains=search)
-                | Q(driver_name__icontains=search)
-                | Q(driver_phone__icontains=search)
-            )
-
-        # Date / time range (same logic as list view)
-        VALID_DATE_FIELDS = {
-            "created_at": "created_at",
-            "gross_weight_date": "gross_weight_date",
-            "tare_weight_date": "tare_weight_date",
-            "updated_at": "updated_at",
-        }
-        db_field = VALID_DATE_FIELDS.get(params.get("date_field", ""), "created_at")
-        date_from = params.get("date_from")
-        date_to   = params.get("date_to")
-        time_from = params.get("time_from") or "00:00"
-        time_to   = params.get("time_to")   or "23:59"
-
-        if date_from:
-            try:
-                from django.utils.dateparse import parse_datetime
-                from django.utils.timezone import make_aware, is_naive
-                dt = parse_datetime(f"{date_from}T{time_from}:00")
-                if dt and is_naive(dt):
-                    dt = make_aware(dt)
-                if dt:
-                    qs = qs.filter(**{f"{db_field}__gte": dt})
-            except Exception:
-                pass
-        if date_to:
-            try:
-                from django.utils.dateparse import parse_datetime
-                from django.utils.timezone import make_aware, is_naive
-                dt = parse_datetime(f"{date_to}T{time_to}:59")
-                if dt and is_naive(dt):
-                    dt = make_aware(dt)
-                if dt:
-                    qs = qs.filter(**{f"{db_field}__lte": dt})
-            except Exception:
-                pass
+        # Reuse the complete list scope, receipt window, filters and ordering.
+        listing = TransactionListCreateView()
+        listing.request = request
+        qs = listing.get_queryset()
 
         response = HttpResponse(content_type="text/csv")
         response["Content-Disposition"] = 'attachment; filename="transactions.csv"'
@@ -3090,7 +3023,10 @@ class TransactionReceivePaymentView(APIView):
         except Transaction.DoesNotExist:
             return Response({"error": f"Transaction {pk} not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        tx = Transaction.objects.select_for_update().select_related('operation_type', 'auto_invoice').get(pk=tx.pk)
+        # Lock only the transaction row. PostgreSQL cannot apply FOR UPDATE
+        # to nullable relations joined by select_related(). Those relations
+        # are fetched lazily while this transaction row remains locked.
+        tx = Transaction.objects.select_for_update().get(pk=tx.pk)
         if tx.payment_status == "Paid":
             return Response(
                 {

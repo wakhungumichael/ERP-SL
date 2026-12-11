@@ -1,4 +1,5 @@
 import { ERPPageTitle } from "@/components/erp/workspace/page-title";
+import { LegacyDiscounts } from '@/components/weighbridge/legacy-discounts';
 import { ERPListingScope, ERPListingActions, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 /**
@@ -1185,6 +1186,7 @@ function DiscountsTab() {
 
   return <ERPListingScope>{(
     <div className="space-y-4">
+      <h3 className="font-semibold">Pricing rules</h3>
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
           Configure reusable pricing rules for weighbridge charges. You can target customer-only, customer plus vehicle type, or weight-band rules from one central pricing engine.
@@ -2027,6 +2029,8 @@ function TellerReceiptAccessTab() {
 }
 
 export default function WeighbridgeSettings() {
+  const requestedTab = new URLSearchParams(window.location.search).get('tab');
+  const initialTab = ['indicator', 'operation-types', 'vehicle-types', 'items', 'discounts', 'surveillance', 'teller-receipts', 'vehicle-use'].includes(requestedTab || '') ? requestedTab! : 'indicator';
   return (
     <div className="space-y-6 max-w-5xl">
       <div className="border-b pb-4">
@@ -2037,7 +2041,7 @@ export default function WeighbridgeSettings() {
         </p>
       </div>
 
-      <Tabs defaultValue="indicator">
+      <Tabs defaultValue={initialTab}>
         <TabsList className="mb-4">
           <TabsTrigger value="indicator" className="gap-1.5">
             <Settings2 className="h-3.5 w-3.5" /> Indicator Config
@@ -2069,7 +2073,7 @@ export default function WeighbridgeSettings() {
         <TabsContent value="operation-types"><OperationTypesTab /></TabsContent>
         <TabsContent value="vehicle-types"><VehicleTypesTab /></TabsContent>
         <TabsContent value="items"><ItemsTab /></TabsContent>
-        <TabsContent value="discounts"><DiscountsTab /></TabsContent>
+        <TabsContent value="discounts"><div className="space-y-5"><LegacyDiscounts /><DiscountsTab /></div></TabsContent>
         <TabsContent value="surveillance"><SurveillanceTab /></TabsContent>
         <TabsContent value="teller-receipts"><TellerReceiptAccessTab /></TabsContent>
         <TabsContent value="vehicle-use"><VehicleUseTab /></TabsContent>

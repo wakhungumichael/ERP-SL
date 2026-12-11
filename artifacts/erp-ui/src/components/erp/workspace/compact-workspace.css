@@ -206,16 +206,52 @@
   background: hsl(var(--card));
   font-family: inherit;
 }
-.compact-enterprise-shell .erp-workspace:has(> .records-workspace) {
+.compact-enterprise-shell .erp-workspace:has(> .records-workspace),
+.compact-enterprise-shell .erp-workspace:has(> .siem-workspace) {
   height: 100%;
   min-height: 0;
 }
-.compact-enterprise-shell .records-workspace {
+.compact-enterprise-shell .records-workspace,
+.compact-enterprise-shell .siem-workspace {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
   gap: 0;
+}
+.compact-enterprise-shell .siem-workspace > .compact-workspace-page {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.compact-enterprise-shell .siem-workspace > .compact-workspace-page > :not([hidden]) {
+  margin-block: 0;
+}
+.siem-workspace {
+  min-width: 0;
+  font-size: 0.875rem;
+}
+.siem-workspace .erp-table-toolbar {
+  flex-wrap: wrap;
+  overflow: visible;
+  border-radius: 0.5rem;
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  border-color: hsl(var(--border));
+  box-shadow: none;
+}
+.siem-workspace .erp-toolbar-controls {
+  flex: 1 1 19rem;
+  min-width: min(100%, 19rem);
+}
+.siem-workspace .erp-toolbar-actions,
+.siem-workspace .erp-toolbar-page-actions,
+.siem-workspace .erp-toolbar-page-actions > div {
+  flex-wrap: wrap;
 }
 .compact-enterprise-shell .records-workspace > .compact-workspace-page {
   display: flex;

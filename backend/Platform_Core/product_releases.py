@@ -42,7 +42,7 @@ def composition(requested):
     for slug in requested:
         include(slug)
     profile = next((name for name, item in catalog["profiles"].items()
-                    if name in {"erp", "edrms"} and set(item["modules"]) == set(selected)), None)
+                    if name in {"erp", "edrms", "siem"} and set(item["modules"]) == set(selected)), None)
     return {"modules": selected, "profile": profile, "ready": bool(profile),
             "reason": "" if profile else "This combination needs an isolated migration family and packaging acceptance before it can be released."}
 

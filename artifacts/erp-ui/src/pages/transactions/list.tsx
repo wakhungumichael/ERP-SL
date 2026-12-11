@@ -72,7 +72,7 @@ const ALL_COLUMNS: ColDef[] = [
   { key: 'customer_name',     label: 'Customer',      render: t => <span className="font-medium text-sm">{t.customer_name}</span> },
   { key: 'branch_name',       label: 'Branch',        render: t => <span className="text-xs text-muted-foreground">{t.branch_name ?? '—'}</span> },
   { key: 'item_name',         label: 'Item',          render: t => <span className="text-xs uppercase tracking-wide text-muted-foreground">{t.item_name || '—'}</span> },
-  { key: 'vehicle_type_name', label: 'Veh. Type',     render: t => <span className="text-xs text-muted-foreground">{t.vehicle_type_name || '—'}</span> },
+  { key: 'vehicle_type_name', label: 'Vehicle Type',     render: t => <span className="text-xs text-muted-foreground">{t.vehicle_type_name || '—'}</span> },
   {
     key: 'weight_type', label: 'Type',
     render: t => (
@@ -128,8 +128,8 @@ const ALL_COLUMNS: ColDef[] = [
   { key: 'updated_at', label: 'Updated', render: t => <span className="text-xs font-mono text-muted-foreground whitespace-nowrap">{t.updated_at ? new Date(t.updated_at).toLocaleString('en-KE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '—'}</span> },
 ];
 
-const DEFAULT_COL_KEYS = ['id','vehicle_plate','customer_name','item_name','weight_type','net_weight','charge','status','payment_status'];
-const STORAGE_COL_KEY = 'sl-erp-tx-columns';
+const DEFAULT_COL_KEYS = ['id','vehicle_plate','vehicle_type_name','customer_name','item_name','weight_type','net_weight','charge','status','payment_status'];
+const STORAGE_COL_KEY = 'sl-erp-tx-columns-v2';
 const BULK_ACTIONS = [
   { value: 'approve', label: 'Approve Selected' },
   { value: 'recall', label: 'Recall Selected' },
@@ -156,6 +156,13 @@ function loadColumns(): string[] {
     const raw = localStorage.getItem(STORAGE_COL_KEY);
     const parsed = raw ? JSON.parse(raw) : null;
     if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    const previous = JSON.parse(localStorage.getItem('sl-erp-tx-columns') || 'null');
+    if (Array.isArray(previous) && previous.length > 0) {
+      const keys = previous.filter(key => ALL_COLUMNS.some(column => column.key === key));
+      if (!keys.includes('vehicle_type_name')) keys.splice(Math.max(0, keys.indexOf('vehicle_plate') + 1), 0, 'vehicle_type_name');
+      saveColumns(keys);
+      return keys;
+    }
   } catch {}
   return DEFAULT_COL_KEYS;
 }
@@ -376,6 +383,9 @@ export default function TransactionsList() {
     dateField: 'created_at', dateFrom: '', dateTo: '', timeFrom: '', timeTo: '',
   });
 
+  const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
+  const [ordering, setOrdering] = useState('-created_at');
+
   // Pagination
   const [page, setPage]         = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -409,7 +419,7 @@ export default function TransactionsList() {
   }, [search]);
 
   // Reset page on filter change
-  useEffect(() => { setPage(1); }, [status, paymentStatus, weightType, dateFilter]);
+  useEffect(() => { setPage(1); }, [status, paymentStatus, weightType, dateFilter, columnFilters, ordering]);
 
   // Build query params
   const params = useMemo(() => {
@@ -431,11 +441,13 @@ export default function TransactionsList() {
       p.date_to    = dateFilter.dateTo;
       if (dateFilter.timeTo)  p.time_to   = dateFilter.timeTo;
     }
+    Object.entries(columnFilters).forEach(([key, value]) => { if (value) p[`column.${key}`] = value; });
+    p.ordering = ordering;
     return p;
-  }, [page, pageSize, status, paymentStatus, weightType, debouncedSearch, dateFilter]);
+  }, [columnFilters, ordering, page, pageSize, status, paymentStatus, weightType, debouncedSearch, dateFilter]);
 
   const qk = ['transactions', token ?? 'anonymous', params];
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error: listError } = useQuery({
     queryKey: qk,
     queryFn: async () => {
       const qs = new URLSearchParams(params).toString();
@@ -464,7 +476,7 @@ export default function TransactionsList() {
   const somePageSelected = allPageIds.some((id) => selectedRowSet.has(id));
 
   const hasDateFilter = dateFilter.dateFrom || dateFilter.dateTo;
-  const activeFilterCount = [status, paymentStatus, weightType, hasDateFilter ? '1' : ''].filter(Boolean).length;
+  const activeFilterCount = [status, paymentStatus, weightType, hasDateFilter ? '1' : '', ...Object.values(columnFilters)].filter(Boolean).length;
 
   const eligibleRowsByAction = useMemo(() => ({
     approve: selectedRows.filter((row) => CAN_APPROVE.includes(role) && canApproveTransaction(row)),
@@ -632,7 +644,7 @@ export default function TransactionsList() {
 
       {/* Filter bar */}
       <ERPFilterBar searchSlot={<Input
-              placeholder="Search plate, customer, operator, driver…"
+              placeholder="Search ID, vehicle type, plate, customer, item, driver…"
               value={search}
               onChange={e => setSearch(e.target.value)}
               className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60 font-mono"
@@ -703,7 +715,7 @@ export default function TransactionsList() {
               <Button
                 variant="ghost" size="sm"
                 className="h-8 text-xs text-muted-foreground hover:text-destructive gap-1"
-                onClick={() => { setStatus(''); setPaymentStatus(''); setWeightType(''); setDateFilter({ dateField: 'created_at', dateFrom: '', dateTo: '', timeFrom: '', timeTo: '' }); setSearch(''); }}
+                onClick={() => { setColumnFilters({}); setStatus(''); setPaymentStatus(''); setWeightType(''); setDateFilter({ dateField: 'created_at', dateFrom: '', dateTo: '', timeFrom: '', timeTo: '' }); setSearch(''); }}
               >
                 <X className="h-3 w-3" /> Clear filters
                 <Badge variant="secondary" className="text-[10px] px-1 py-0">{activeFilterCount}</Badge>
@@ -822,6 +834,7 @@ export default function TransactionsList() {
 
 
 
+      {listError && <p role="alert" className="rounded border border-destructive/40 p-3 text-sm text-destructive">{formatApiError(listError)}</p>}
       {/* Table */}
       <div className="bg-card rounded-lg border shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
@@ -841,11 +854,32 @@ export default function TransactionsList() {
                     style={{ width: col.width }}
                     className={`h-11 px-3 align-middle text-[10px] font-bold uppercase tracking-widest whitespace-nowrap ${col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left'}`}
                   >
-                    {col.label}
+                    <button type="button" onClick={() => setOrdering(ordering === col.key ? `-${col.key}` : col.key)} aria-label={`Sort by ${col.label}`}>
+                      {col.label}{ordering.replace('-', '') === col.key ? (ordering.startsWith('-') ? ' ↓' : ' ↑') : ' ↕'}
+                    </button>
                   </TableHead>
                 ))}
                 {/* Action columns always visible */}
                 <TableHead className="h-11 w-12 px-2 text-center align-middle text-[10px] font-bold uppercase tracking-widest">Rcpt</TableHead>
+              </TableRow>
+              <TableRow>
+                <TableHead />
+                {visibleCols.map(col => {
+                  const numeric = ['id', 'gross_weight', 'tare_weight', 'net_weight', 'charge'].includes(col.key);
+                  const date = ['created_at', 'updated_at', 'gross_weight_date', 'tare_weight_date'].includes(col.key);
+                  const comparisons = numeric || date ? ['gte', 'lte'] : ['icontains'];
+                  return <TableHead key={col.key} className="px-2 py-1 align-top">
+                    {comparisons.map(comparison => {
+                      const key = `${col.key}.${comparison}`;
+                      return <Input key={key} aria-label={`Filter ${col.label} ${comparison === 'gte' ? 'minimum' : comparison === 'lte' ? 'maximum' : 'contains'}`}
+                        type={date ? 'datetime-local' : numeric ? 'number' : 'text'} step={numeric ? 'any' : undefined}
+                        placeholder={comparison === 'gte' ? 'Min' : comparison === 'lte' ? 'Max' : `Filter ${col.label}`}
+                        className="h-7 min-w-[100px] text-xs mb-1" value={columnFilters[key] || ''}
+                        onChange={event => setColumnFilters(previous => ({ ...previous, [key]: event.target.value }))} />;
+                    })}
+                  </TableHead>;
+                })}
+                <TableHead />
               </TableRow>
             </TableHeader>
             <TableBody>

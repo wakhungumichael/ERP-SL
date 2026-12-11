@@ -1,3 +1,4 @@
+import { SIEM_NAVIGATION } from "@/pages/siem/navigation";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 // ── Role definitions ──────────────────────────────────────────────────────────
 
@@ -55,6 +56,7 @@ export const CAN_RECEIVE_PAYMENT: AppRole[] = ['tenant_admin', 'finance', 'opera
 // ── Static navigation tree ────────────────────────────────────────────────────
 
 export const STATIC_NAV: NavSection[] = [
+  ...SIEM_NAVIGATION.map(section => ({...section, roles: ALL_ROLES, items: section.items.map(item => ({...item, roles: ALL_ROLES}))})),
   {
     key: 'dashboard',
     title: 'Dashboard',
@@ -174,6 +176,8 @@ export const STATIC_NAV: NavSection[] = [
     roles: ERP_USERS,
     items: [
       { key: 'workflow-approvals', title: 'Workflow Approvals', path: '/workflows/approvals', roles: ERP_USERS },
+      { key: 'digital-signatures', title: 'Digital signatures', path: '/platform/signatures', roles: ERP_USERS },
+      { key: 'signing-engine', title: 'Document signing', path: '/signing', roles: ERP_USERS },
     ],
   },
 

@@ -6,6 +6,7 @@ import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 import { DOCUMENT_DEFAULT_FIELDS, OrganizationDocumentSettings } from '@/components/documents/organization-document-settings';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useState, useEffect } from 'react';
+import { DigitalSignatureSettings } from '@/components/documents/digital-signatures';
 import { Link, useSearch } from 'wouter';
 import { IS_STANDALONE } from '@/lib/product-config';
 import UsersPage from '@/pages/platform/users';
@@ -49,6 +50,7 @@ const ORGANIZATION_SETTINGS_SECTIONS = [
   { value: 'public-site', label: 'Public Site', icon: Globe2 },
   { value: 'email', label: 'Email', icon: Mail },
   { value: 'documents', label: 'Documents', icon: FileText },
+  { value: 'digital-signatures', label: 'Digital signatures', icon: FileText },
   { value: 'taxes-charges', label: 'Taxes & Charges', icon: FileText },
   { value: 'workflow-lifecycle', label: 'Workflow Lifecycle', icon: FileText },
   { value: 'security', label: 'Security', icon: UserCheck },
@@ -74,6 +76,7 @@ const SETTINGS_DESCRIPTIONS: Record<string, string> = {
   billing: 'Subscription invoices and payment requests.',
   email: 'Sender details, SMTP connection and test email.',
   documents: 'Document templates, numbering and print defaults.',
+  'digital-signatures': 'Signing certificates, authorized signers and signature requests.',
   'taxes-charges': 'Organization taxes and additional charges.',
   'workflow-lifecycle': 'Document status transitions and approval rules.',
   security: 'Session duration and automatic sign-out.',
@@ -91,7 +94,7 @@ const SETTINGS_DESCRIPTIONS: Record<string, string> = {
 const SETTINGS_GROUPS = [
   { label: 'Organization', sections: ['company', 'workspace', 'branding', 'branches', 'departments'] },
   { label: 'Access and communication', sections: ['user-management', 'security', 'email'] },
-  { label: 'Documents and operations', sections: ['documents', 'workflow-lifecycle', 'taxes-charges', 'setup-import'] },
+  { label: 'Documents and operations', sections: ['documents', 'digital-signatures', 'workflow-lifecycle', 'taxes-charges', 'setup-import'] },
   { label: 'Governance and maintenance', sections: ['workflow-center', 'audit-logs', 'backups', 'system-updates'] },
   { label: 'Subscription and public site', sections: ['subscription', 'billing', 'public-site'] },
 ];
@@ -3254,6 +3257,8 @@ export default function OrganizationSettings() {
             onSelect={template => selectDocumentTemplate.mutate(template)} onPreview={previewTemplate}
             onCreateTemplate={() => setTemplateDialogOpen(true)} />
         </SettingsSection>
+
+        <SettingsSection active={settingsSection} value="digital-signatures"><DigitalSignatureSettings key={organizationId}/></SettingsSection>
 
         <SettingsSection active={settingsSection} value="taxes-charges">
           <OrganisationChargesPanel />

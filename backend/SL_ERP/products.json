@@ -1,6 +1,20 @@
 {
   "schema_version": 1,
   "modules": {
+    "siem": {
+      "app": "SL_SIEM",
+      "requires": ["platform-core"],
+      "ui_prefixes": ["/siem"],
+      "api_prefix": "siem",
+      "api_module": "siem"
+    },
+    "digital-signatures": {
+      "app": "SL_Signatures",
+      "requires": ["platform-core"],
+      "ui_prefixes": ["/signing"],
+      "api_prefix": "signing/v1",
+      "api_module": "signing"
+    },
     "platform-core": {
       "app": "Platform_Core",
       "requires": [],
@@ -80,10 +94,17 @@
     }
   },
   "profiles": {
+    "siem": {
+      "name": "SL SIEM",
+      "modules": ["platform-core", "siem"],
+      "migration_family": "edrms"
+    },
     "erp": {
       "name": "SL ERP",
       "modules": [
         "platform-core",
+        "siem",
+        "digital-signatures",
         "weighbridge",
         "sales",
         "crm",
@@ -96,6 +117,11 @@
         "records"
       ],
       "migration_family": "erp"
+    },
+    "signatures": {
+      "name": "SL Digital Signature",
+      "modules": ["platform-core", "digital-signatures"],
+      "migration_family": "edrms"
     },
     "edrms": {
       "name": "SL EDRMS",

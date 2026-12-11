@@ -1,0 +1,72 @@
+/** Explicit local synthetic-workspace smoke test. Auth file is never archived. */
+import fs from "node:fs";
+import path from "node:path";
+import assert from "node:assert/strict";
+import { chromium } from "@playwright/test";
+
+const authFile = process.env.SIEM_E2E_AUTH_FILE || ".local/siem-review-auth.json";
+const auth = JSON.parse(fs.readFileSync(authFile, "utf8"));
+const base = process.env.SIEM_E2E_BASE_URL || "https://localhost:5175";
+if (!["localhost", "127.0.0.1"].includes(new URL(base).hostname)) throw new Error("This smoke test is restricted to local development.");
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 1100 } });
+await context.addInitScript(({ token }) => { localStorage.setItem("sl-erp-token", token); }, auth);
+const page = await context.newPage();
+const errors = [];
+page.on("pageerror", error => errors.push(error.message));
+const out = path.resolve("output/siem-review");
+fs.mkdirSync(out, { recursive: true });
+try {
+  console.log("Opening the local SIEM review workspace...");
+  await page.goto(base + "/siem/overview", {waitUntil: "domcontentloaded", timeout: 120000});
+  await page.getByRole("heading", { name: "Executive overview", exact: true }).waitFor({ timeout: 60000 });
+  await page.getByRole("combobox", { name: "Security data source", exact: true }).selectOption("simulation");
+  await page.getByRole("combobox",{name:"Event time range",exact:true}).selectOption("720");
+  await page.getByText("240", { exact: true }).first().waitFor({ timeout: 30000 });
+  await page.screenshot({ path: path.join(out, "executive-dashboard.png"), fullPage: true });
+  await page.getByRole("tab", { name: "SOC operations", exact: true }).click();
+  await page.getByRole("heading", { name: "SOC operations", exact: true }).waitFor();
+  await page.getByText("Detection categories", { exact: true }).waitFor();
+  await page.screenshot({ path: path.join(out, "soc-dashboard.png"), fullPage: true });
+  await page.getByRole("tab", { name: "Events", exact: true }).click();
+  await page.getByRole("combobox",{name:"Event time range",exact:true}).selectOption("720");
+  await page.getByText("240 matching records", {exact:true}).waitFor();
+  await page.getByRole("textbox", { name: "Search security records" }).fill("lab.analyst");
+  await page.getByText("8 matching records", {exact:true}).waitFor();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", {name:"Download PDF report",exact:true}).click();
+  const pdf = await downloadPromise;
+  await pdf.saveAs(path.join(out, "afa-security-report.pdf"));
+  const csvPromise = page.waitForEvent("download");
+  await page.getByRole("button", {name:"Export CSV",exact:true}).click();
+  await (await csvPromise).saveAs(path.join(out, "afa-security-events.csv"));
+  await page.getByRole("button", { name: "Failed sign-in", exact: true }).first().waitFor();
+  await page.getByRole("button", { name: "Failed sign-in", exact: true }).first().click();
+  await page.locator("[data-workspace-record-page]:visible").getByText("Record JSON", { exact: true }).click();
+  await page.locator("[data-workspace-record-page]:visible").getByText(/198.51.100.20/).waitFor();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("tab", { name: "Alerts", exact: true }).click();
+  await page.getByRole("button", { name: "Repeated authentication failures", exact: true }).first().click();
+  await page.getByRole("heading", { name: "Triggering evidence", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Create incident", exact: true }).click();
+  await page.locator("[data-workspace-record-page]:visible").waitFor({ state: "hidden" });
+  await page.getByRole("tab", { name: "Incidents", exact: true }).click();
+  await page.getByRole("button", { name: "Repeated authentication failures", exact: true }).first().click();
+  await page.getByLabel("Lifecycle stage").selectOption("triage");
+  await page.getByLabel("Investigation note (required)").fill("Synthetic browser acceptance: reviewed linked authentication evidence.");
+  await page.getByRole("button", { name: "Save investigation update", exact: true }).click();
+  await page.locator("[data-workspace-record-page]:visible").waitFor({ state: "hidden" });
+  await page.getByRole("cell", { name: "triage", exact: true }).first().waitFor();
+  await page.screenshot({ path: path.join(out, "incident-workspace.png"), fullPage: true });
+  await page.goto(base + "/siem/integrations", {waitUntil:"domcontentloaded"});
+  await page.getByText("Implementation status", { exact: true }).waitFor();
+  assert.deepEqual(errors, []);
+  console.log("PASS: EDRMS-style executive/SOC workspaces, event filtering, PDF/CSV downloads, JSON detail, alert evidence, incident creation/triage/note and implementation status; no browser runtime errors.");
+} catch (error) {
+  await page.screenshot({path:path.join(out,"browser-check-failure.png"),fullPage:true}).catch(() => {});
+  console.log("Browser check location:", page.url());
+  console.log("Visible review state:", (await page.locator("body").innerText().catch(() => "Unavailable")).slice(0,2000));
+  throw error;
+} finally {
+  await browser.close();
+}

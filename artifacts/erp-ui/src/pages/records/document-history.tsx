@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -6,7 +6,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { readable, recordClassificationLabel, type Field, type RecordDocument } from "./shared";
+import { readable, recordClassificationLabel, useRecords, type Field, type RecordDocument } from "./shared";
 import { DocumentFields, DocumentSection } from "./document-panels";
 import { VersionComparison } from "./version-comparison";
 
@@ -265,31 +265,35 @@ export function activityChanges(before: Snapshot, after: Snapshot): Change[] {
 }
 
 export function DocumentHistory({
-  events,
   isActive,
   canViewRecord,
   document,
+  onReviewChecks,
 }: {
-  events: Activity[];
   isActive: boolean;
   canViewRecord: boolean;
   document?: RecordDocument;
+  onReviewChecks?: () => void;
 }) {
-  const [page, setPage] = useState(1);
+  const [cursors, setCursors] = useState<string[]>([""]);
+  const [page, setPage] = useState(0);
+  const cursor = cursors[page];
+  const params = new URLSearchParams({ page_size: "3", ...(cursor ? { cursor } : {}) });
+  const history = useRecords<{ results: Activity[]; has_more: boolean; next_cursor: string | null; previous_snapshot: Snapshot | null }>(
+    `documents/${document?.id}/history/events/?${params}`, !!document && isActive,
+  );
+  const events = history.data?.results || [];
   const [selected, setSelected] = useState<Activity | null>(null);
   const [contentVersion, setContentVersion] = useState<number | null>(null);
   const contentAction = (event: Activity) => {
     const version = Number(event.snapshot.current_version);
-    return event.action === "version_added" && document?.record_status !== "disposed" &&
-      document?.versions.some(item => item.number === version) &&
-      document.versions.some(item => item.number === version - 1)
+    return canViewRecord && event.action === "version_added" && document?.record_status !== "disposed" &&
+      Number.isSafeInteger(version) && version > 1
       ? <Button variant="outline" size="sm" onClick={() => { setSelected(null); setContentVersion(version); }}>View content changes</Button> : null;
   };
-  const pages = Math.max(1, Math.ceil(events.length / 3));
-  useEffect(() => setPage((current) => Math.min(current, pages)), [pages]);
-  const start = (page - 1) * 3;
   const earlier = (event: Activity) =>
     events[events.findIndex((item) => item.id === event.id) + 1]?.snapshot ||
+    history.data?.previous_snapshot ||
     {};
   const timestamp = (value: string) =>
     new Date(value).toLocaleString("en-GB", {
@@ -303,11 +307,13 @@ export function DocumentHistory({
     >
       <div className="records-history-heading">
         <h2>Activity history</h2>
-        <span>{events.length} activities</span>
+        <span>Page {page + 1}</span>
       </div>
-      {!events.length && <p>No activity has been recorded yet.</p>}
+      {history.isLoading && <p role="status">Loading activity…</p>}
+      {history.isError && <div role="alert"><p>{history.error.message}</p><Button variant="outline" size="sm" onClick={() => { setCursors([""]); if (page === 0) void history.refetch(); else setPage(0); }}>Start again</Button></div>}
+      {history.data && !events.length && <p>No activity has been recorded yet.</p>}
       <ol>
-        {events.slice(start, start + 3).map((event) => (
+        {events.map((event) => (
           <li key={event.id}>
             <h3>{activityTitle(event.action)}</h3>
             <p className="records-history-actor">
@@ -319,6 +325,7 @@ export function DocumentHistory({
             {event.reason && (
               <p className="records-history-reason">{event.reason}</p>
             )}
+            <div className="records-history-actions">
             <Button
               variant="ghost"
               size="sm"
@@ -328,6 +335,7 @@ export function DocumentHistory({
               View activity
             </Button>
             {contentAction(event)}
+            </div>
           </li>
         ))}
       </ol>
@@ -337,13 +345,13 @@ export function DocumentHistory({
           aria-label="History pagination"
         >
           <span>
-            {start + 1}–{Math.min(start + 3, events.length)} of {events.length}
+            Showing {events.length} activities
           </span>
           <Button
             variant="outline"
             size="sm"
             aria-label="Previous history page"
-            disabled={page <= 1}
+            disabled={page === 0 || history.isFetching}
             onClick={() => setPage(page - 1)}
           >
             Previous
@@ -352,8 +360,8 @@ export function DocumentHistory({
             variant="outline"
             size="sm"
             aria-label="Next history page"
-            disabled={page >= pages}
-            onClick={() => setPage(page + 1)}
+            disabled={!history.data?.has_more || !history.data.next_cursor || history.isFetching}
+            onClick={() => { const next = history.data?.next_cursor; if (next) { setCursors(current => [...current.slice(0, page + 1), next]); setPage(page + 1); } }}
           >
             Next
           </Button>
@@ -463,7 +471,7 @@ export function DocumentHistory({
         <DialogContent className="max-w-6xl">
           <DialogHeader><DialogTitle>Saved document content changes</DialogTitle></DialogHeader>
           <p className="text-sm text-muted-foreground">Compare the saved versions. The activity identifies who saved the version; it does not identify the author of each individual word.</p>
-          {document && contentVersion !== null && <VersionComparison key={contentVersion} document={document} initialBefore={contentVersion - 1} initialAfter={contentVersion} initialMode="text" />}
+          {document && contentVersion !== null && <VersionComparison key={contentVersion} document={document} initialBefore={contentVersion - 1} initialAfter={contentVersion} initialMode="text" onReviewChecks={() => { setContentVersion(null); onReviewChecks?.(); }} />}
         </DialogContent>
       </Dialog>
     </div>

@@ -3,6 +3,7 @@ import { ERPFilterBar } from "@/components/erp/listing/filter-bar";
 import { ERPListingScope, ERPListingActions, ERPExistingPagination, ERPPageSizeControl, ERPToolbarDock } from '@/components/erp/listing/listing-scope';
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { downloadDocumentPdf } from '@/lib/document-download';
+import { RequestSignatureButton } from '@/components/documents/digital-signatures';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation } from 'wouter';
@@ -840,6 +841,7 @@ export default function EstimatesPage() {
                 <Button size="sm" variant="outline" onClick={() => handleDownload(previewEstimate)}>
                   <Download className="h-4 w-4 mr-1" /> Download PDF
                 </Button>
+                <RequestSignatureButton title={previewEstimate.estimate_number} sourceUrl={`/api/sales/estimates/${previewEstimate.id}/document/?download=1`}/>
                 <Button size="sm" variant="outline" onClick={() => openEmailDialog(previewEstimate)}>
                   <Mail className="h-4 w-4 mr-1" /> Email
                 </Button>

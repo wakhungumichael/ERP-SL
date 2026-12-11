@@ -201,6 +201,19 @@ class CaptureProfileSerializer(ScopedSerializer):
         return value
 
 
+class DocumentListSerializer(serializers.ListSerializer):
+    def to_representation(self, data):
+        rows = list(data.all() if hasattr(data, "all") else data)
+        request = self.context.get("request")
+        if request and not self.context.get("records_summary"):
+            from SL_Records.access import visible_documents
+            related_ids = {related.pk for row in rows for related in row.related_documents.all()}
+            related_ids.update(row.parent_id for row in rows if row.parent_id)
+            related_ids.update(row.registry.response_document_id for row in rows if hasattr(row, "registry") and row.registry.response_document_id)
+            self.context["visible_related_ids"] = set(visible_documents(request.user).filter(pk__in=related_ids).values_list("pk", flat=True)) if related_ids else set()
+        return super().to_representation(rows)
+
+
 class DocumentSerializer(ScopedSerializer):
     current_file_name = serializers.CharField(read_only=True, default="", allow_null=True)
     direction = serializers.ChoiceField(choices=["incoming", "outgoing", "internal"], required=False, write_only=True)
@@ -210,8 +223,15 @@ class DocumentSerializer(ScopedSerializer):
     data_class_name = serializers.CharField(source="data_class.name", read_only=True, default="")
     registry = serializers.SerializerMethodField()
 
+    def get_fields(self):
+        fields = super().get_fields()
+        if self.context.get("records_summary"):
+            fields.pop("related_documents", None)
+        return fields
+
     class Meta:
         model = m.Document
+        list_serializer_class = DocumentListSerializer
         exclude = ["tenant"]
         read_only_fields = [
             "reference", "record_status", "workflow_status", "workflow_stage", "created_by",
@@ -220,7 +240,24 @@ class DocumentSerializer(ScopedSerializer):
         ]
         extra_kwargs = {"owner": {"required": False}}
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if "related_documents" in data or data.get("parent"):
+            request = self.context.get("request")
+            visible = self.context.get("visible_related_ids")
+            if visible is None and request:
+                from SL_Records.access import visible_documents
+                candidates = list(data.get("related_documents", [])) + ([data["parent"]] if data.get("parent") else [])
+                visible = set(visible_documents(request.user).filter(pk__in=candidates).values_list("pk", flat=True))
+            if "related_documents" in data:
+                data["related_documents"] = [pk for pk in data["related_documents"] if pk in (visible or set())]
+            if data.get("parent") not in (visible or set()):
+                data["parent"] = None
+        return data
+
     def get_legal_hold(self, obj):
+        if hasattr(obj, "has_active_legal_hold"):
+            return obj.has_active_legal_hold
         return obj.legal_holds.filter(released_at__isnull=True).exists()
 
     def get_registry(self, obj):
@@ -271,6 +308,23 @@ class DocumentSerializer(ScopedSerializer):
             m.RegistryEntry.objects.create(document=document, direction=direction)
         return document
 
+    def update(self, instance, validated_data):
+        if instance.parent_id and "parent" in validated_data:
+            from SL_Records.access import visible_documents
+            if not visible_documents(self.context["request"].user).filter(pk=instance.parent_id).exists():
+                if validated_data["parent"] is not None:
+                    raise serializers.ValidationError({"parent": "You cannot replace a parent document outside your access scope."})
+                validated_data.pop("parent")
+        related = validated_data.pop("related_documents", None)
+        if related is not None:
+            from SL_Records.access import visible_documents
+            visible_ids = visible_documents(self.context["request"].user).values("pk")
+            hidden_ids = list(instance.related_documents.exclude(pk__in=visible_ids).values_list("pk", flat=True))
+            instance = super().update(instance, validated_data)
+            instance.related_documents.set(hidden_ids + [document.pk for document in related])
+            return instance
+        return super().update(instance, validated_data)
+
 
 class VersionSerializer(serializers.ModelSerializer):
     download_url = serializers.SerializerMethodField()
@@ -297,6 +351,18 @@ class RegistrySerializer(serializers.ModelSerializer):
 
     response_document_label = serializers.SerializerMethodField()
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if instance.response_document_id:
+            visible = self.context.get("visible_related_ids")
+            if visible is None:
+                request = self.context.get("request")
+                from SL_Records.access import visible_documents
+                visible = set(visible_documents(request.user).filter(pk=instance.response_document_id).values_list("pk", flat=True)) if request else set()
+            if instance.response_document_id not in visible:
+                data["response_document"] = None
+        return data
+
     def get_response_document_label(self, obj):
         request = self.context.get("request")
         if obj.response_document_id and request:
@@ -315,3 +381,12 @@ class RegistrySerializer(serializers.ModelSerializer):
     def validate_assigned_to(self, value):
         same_tenant(self.context["tenant"], value, "assigned_to")
         return value
+
+    def update(self, instance, validated_data):
+        if instance.response_document_id and "response_document" in validated_data:
+            from SL_Records.access import visible_documents
+            if not visible_documents(self.context["request"].user).filter(pk=instance.response_document_id).exists():
+                if validated_data["response_document"] is not None:
+                    raise serializers.ValidationError({"response_document": "You cannot replace a response document outside your access scope."})
+                validated_data.pop("response_document")
+        return super().update(instance, validated_data)

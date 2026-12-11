@@ -39,8 +39,17 @@ from datetime import timedelta
 
 executor = MigrationExecutor(connection)
 latest = executor.loader.graph.leaf_nodes()
-previous = [(app, '0002_product_distribution_control' if app == 'Platform_Core' else name) for app, name in latest]
+baseline = {
+    'Platform_Core': '0002_product_distribution_control',
+    'SL_Records': '0003_classification_additional_parents',
+}
+previous = [(app, baseline.get(app, name)) for app, name in latest]
 executor.migrate(previous)
+executor = MigrationExecutor(connection)
+assert all(node in executor.loader.applied_migrations for node in previous)
+assert all(node not in executor.loader.applied_migrations
+           for node in executor.loader.graph.nodes
+           if node[0] in baseline and node[1] > baseline[node[0]])
 apps = executor.loader.project_state(previous).apps
 user = apps.get_model('auth', 'User').objects.create(username='upgrade.fixture')
 tenant = apps.get_model('Platform_Core', 'Tenant').objects.create(code='upgrade', name='Upgrade fixture')

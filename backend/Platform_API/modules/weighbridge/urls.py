@@ -1,8 +1,11 @@
 # Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu.
 from django.urls import path
 from . import views
+from .discount_import import LegacyDiscountsView, LegacyDiscountDetailView
 
 urlpatterns = [
+    path('discounts/legacy/', LegacyDiscountsView.as_view(), name='wb-legacy-discounts'),
+    path('discounts/legacy/<str:kind>/<int:pk>/', LegacyDiscountDetailView.as_view(), name='wb-legacy-discount-detail'),
     path("dashboard/",                              views.WeighbridgeDashboardView.as_view(),        name="wb-dashboard"),
     path("operational-policy/",                     views.WeighbridgeOperationalPolicyView.as_view(), name="wb-operational-policy"),
     path("transactions/",                           views.TransactionListCreateView.as_view(),       name="wb-transactions"),

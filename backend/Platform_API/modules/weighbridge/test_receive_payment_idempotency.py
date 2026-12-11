@@ -99,7 +99,10 @@ class ReceivePaymentIdempotencyTests(TestCase):
         )
 
     def test_first_payment_succeeds(self):
-        """First POST marks the transaction Paid and returns 200."""
+        """Payment works when the nullable related rows are absent on PostgreSQL."""
+        self.tx.operation_type = None
+        self.tx.auto_invoice = None
+        self.tx.save(update_fields=['operation_type', 'auto_invoice'])
         response = self._post_receive_payment()
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data["payment_status"], "Paid")

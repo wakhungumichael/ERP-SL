@@ -1,4 +1,4 @@
-import { ERPPageTitle } from "@/components/erp/workspace/page-title";
+ import { ERPPageTitle } from "@/components/erp/workspace/page-title";
 /* Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu. */
 import { useMemo, useState } from 'react';
 import { Link } from 'wouter';

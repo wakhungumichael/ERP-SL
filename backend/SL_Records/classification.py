@@ -6,6 +6,29 @@ from rest_framework.exceptions import ValidationError
 from .models import Classification
 
 
+def classification_locations(tenant, pk):
+    """Load only the selected classification and its tenant-scoped ancestors."""
+    seen = {}
+    parents = {}
+    pending = {pk}
+    through = Classification.additional_parents.through
+    while pending:
+        rows = list(Classification.objects.filter(tenant=tenant, pk__in=pending).values("id", "name", "code", "parent_id"))
+        current = {row["id"] for row in rows}
+        if not current:
+            break
+        for row in rows:
+            seen[row["id"]] = row
+            parents[row["id"]] = {row["parent_id"]} if row["parent_id"] else set()
+        for child, parent in through.objects.filter(from_classification_id__in=current, to_classification__tenant=tenant).values_list("from_classification_id", "to_classification_id"):
+            parents[child].add(parent)
+        pending = set().union(*(parents[key] for key in current)) - seen.keys()
+    # Only emit edges to nodes actually found in this tenant, as the complete
+    # graph implementation does for shared parents.
+    return [{"id": key, "name": seen[key]["name"], "code": seen[key]["code"],
+             "parents": sorted(parents[key] & seen.keys())} for key in sorted(seen)]
+
+
 class ClassificationGraph:
     def __init__(self, tenant):
         self.nodes = {row["id"]: row for row in Classification.objects.filter(tenant=tenant).values("id", "name", "code", "parent_id", "data_class_id")}

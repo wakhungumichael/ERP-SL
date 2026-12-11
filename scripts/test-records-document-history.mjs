@@ -39,7 +39,13 @@ try {
   events[2] = { ...events[2], snapshot: { ...snapshot, checked_out_by: 8 } };
   events[3] = { ...events[3], action: "checkin", snapshot };
   let state = { ...source, can_edit: true, record_status: "registered", workflow_status: "draft", readiness: { ...source.readiness, submission: {} }, events };
-  await page.route(`**/api/records/documents/${auth.document}/`, (route) => route.fulfill({ json: state }));
+  await page.route(`**/api/records/documents/${auth.document}/?*`, (route) => route.fulfill({ json: state }));
+  await page.route(`**/api/records/documents/${auth.document}/history/events/**`, (route) => {
+    const url = new URL(route.request().url());
+    const start = Number(url.searchParams.get('cursor') || 0);
+    const next = start + 3;
+    return route.fulfill({json:{results:events.slice(start,next),has_more:next < events.length,next_cursor:next < events.length ? String(next) : null,previous_snapshot:events[next]?.snapshot || null}});
+  });
   await page.route("**/api/platform/workflows/requirement/**", (route) => route.fulfill({ json: { required: true, can_forward: true, in_progress: false } }));
   const history = () => page.getByLabel("Document activity history", { exact: true });
   const open = async () => { await page.goto(`${base}/records/${auth.document}?tab=history`, { waitUntil: "domcontentloaded" }); await expect(page.getByRole("heading", { name: "Activity history", exact: true })).toBeVisible(); };
@@ -47,7 +53,7 @@ try {
     await page.setViewportSize({ width, height: 1000 });
     await open();
     await expect(history().locator("li")).toHaveCount(3);
-    await expect(history()).toContainText("1–3 of 12");
+    await expect(history()).toContainText("Page 1");
     assert.ok(!/user_id|assigned_to|"tenant"|\{"id"|Historical metadata|Action Details/.test(await history().innerText()));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     const geometry = await history().evaluate((el) => ({ height: el.clientHeight, scroll: el.scrollHeight }));
@@ -58,7 +64,7 @@ try {
     await page.screenshot({ path: `${dir}/history-${width}.png`, fullPage: true, timeout: 15000 });
   }
   await button("Next history page").click();
-  await expect(history()).toContainText("4–6 of 12");
+  await expect(history()).toContainText("Page 2");
   await button("Next history page").click();
   await button("Next history page").click();
   await expect(history().locator("li")).toHaveCount(3);
@@ -79,7 +85,7 @@ try {
   await button("Back").click();
   await page.screenshot({ path: `${dir}/activity-details-${page.viewportSize().width}.png`, fullPage: true, timeout: 15000 });
   await button("Back").click();
-  await expect(history()).toContainText("1–3 of 12");
+  await expect(history()).toContainText("Page 1");
   await page.getByRole("button", { name: "View activity: Document checked in", exact: true }).click();
   await expect(task()).toContainText("Editing lock");
   await expect(task()).toContainText("Checked out");

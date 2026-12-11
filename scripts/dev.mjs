@@ -492,7 +492,7 @@ Press Ctrl+C once to stop all development services.`);
     if (result.error) throw result.error;
     if (result.status !== 0)
       throw new Error(
-        "Database check failed. Check the database connection and run node scripts/dev.mjs --migrate for pending local migrations.",
+        "Database check failed. If an error appears above, fix the database connection first. Otherwise, pending migrations are likely: run node scripts/dev.mjs --migrate, or inspect them with the project's manage.py migrate --plan.",
       );
   }
   await preparePorts([options.backendPort, options.frontendPort], {
@@ -515,6 +515,18 @@ Press Ctrl+C once to stop all development services.`);
     });
     if (result.error) throw result.error;
     if (result.status !== 0) return result.status || 1;
+  }
+  const siem = spawnSync(python, ["manage.py", "shell", "-c",
+    "from django.conf import settings; print('SIEM_WORKER_ENABLED' if 'SL_SIEM' in settings.INSTALLED_APPS else 'SIEM_WORKER_DISABLED')"], {
+    cwd: path.join(root, "backend"), encoding: "utf8", windowsHide: true,
+  });
+  if (siem.status === 0 && siem.stdout.includes("SIEM_WORKER_ENABLED")) {
+    services.push({name:"Wazuh background sync", command:python,
+      args:["manage.py","siem_wazuh_worker"], cwd:path.join(root,"backend"),
+      env:{PYTHONUNBUFFERED:"1"}});
+      services.push({name:"SIEM scheduled reports", command:python,
+        args:["manage.py","siem_report_worker"], cwd:path.join(root,"backend"),
+        env:{PYTHONUNBUFFERED:"1"}});
   }
   console.log(
     `[dev] Frontend: ${frontendUrl}\n[dev] Backend:  ${backendUrl}\n[dev] Admin:    ${backendUrl}/admin/\n[dev] Press Ctrl+C once to stop all development services.`,

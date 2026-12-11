@@ -1,0 +1,23 @@
+import React, { useEffect } from 'react';
+import { createRoot } from 'react-dom/client';
+import { AuthContext } from './src/context/auth-context';
+import { WorkspaceProvider, useWorkspace } from './src/context/workspace-context';
+import { tabPath } from './src/lib/workspace-tabs';
+
+function TestWorkspace() {
+  const workspace = useWorkspace()!;
+  useEffect(() => workspace.setLabels({'/records': 'Documents', '/platform/organization-settings': 'Organization'}), [workspace.setLabels]);
+  return <>
+    <button onClick={() => workspace.open('/records')}>Open documents</button>
+    <button onClick={() => workspace.open('/platform/organization-settings')}>Open organization</button>
+    {workspace.state.tabs.map(tab => <div key={tab.id} hidden={tab.id !== workspace.state.activeId}>
+      <p data-testid="path">{tabPath(tab)}</p>
+      <input aria-label="Draft" onChange={() => workspace.markDirty(tab.id, 'draft', true)} />
+      <button onClick={() => workspace.navigate(tab.id, '/platform/organization-settings?section=digital-signatures')}>Configure signatures</button>
+      <button onClick={() => workspace.navigate(tab.id, '/platform/organization-settings?section=company')}>Company section</button>
+    </div>)}
+    {workspace.state.tabs.map(tab => <button key={tab.id} onClick={() => workspace.select(tab.id)}>Select {tab.root}</button>)}
+  </>;
+}
+const auth = {user: {id: 42, organization_id: 1}, role: 'tenant_admin'};
+createRoot(document.getElementById('root')!).render(<AuthContext.Provider value={auth as any}><WorkspaceProvider><TestWorkspace /></WorkspaceProvider></AuthContext.Provider>);

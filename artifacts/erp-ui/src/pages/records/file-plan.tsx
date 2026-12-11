@@ -211,7 +211,7 @@ function Explorer({
       className="records-file-plan relative flex min-h-0 flex-col rounded-lg border bg-card"
       style={{ "--file-plan-width": `${width}px` } as CSSProperties}
     >
-      <div className="flex items-center justify-between px-3 py-2">
+      <div className="records-file-plan-heading flex items-center justify-between px-3 py-2">
         <h2 className="text-sm font-semibold">{presentation === "configuration" ? "Classification structure" : "File plan"}</h2>
         {close && (
           <Button
@@ -229,7 +229,7 @@ function Explorer({
           </Button>
         )}
       </div>
-      <div className="space-y-2 px-3 pb-3">
+      <div className="records-file-plan-search space-y-2 px-3 pb-3">
         <Input
           aria-label="Find file plan location"
           placeholder={
@@ -366,67 +366,30 @@ function Explorer({
           </p>
         )}
       </div>
-      <nav
+      {total > 25 && <nav
         aria-label="File plan pagination"
-        className="records-file-plan-pagination shrink-0 border-t px-3 py-2 text-xs"
+        className="records-file-plan-pagination shrink-0 border-t text-xs"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span role="status" aria-live="polite">
-            {root.isFetching
-              ? "Loading..."
-              : `${total ? (page - 1) * pageSize + 1 : 0}–${Math.min(page * pageSize, total)} of ${total.toLocaleString()} ${query ? "matches" : "root folders"}`}
-          </span>
-          <Pick label="File plan folders per page" hideLabel optional={false} value={pageSize}
-            onChange={(value) => { setPage(1); setPageSize(Number(value)); }}
-            choices={[25, 50, 100].map((size) => ({ value: size, label: `${size} / page` }))} />
-        </div>
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-7 w-7"
-            aria-label="Previous file plan page"
-            disabled={page <= 1 || root.isFetching}
-            onClick={() => setPage((value) => value - 1)}
-          >
-            <ChevronLeft size={14} />
-          </Button>
-          <span>
-            Page {page} of {pageCount.toLocaleString()}
-          </span>
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-7 w-7"
-            aria-label="Next file plan page"
-            disabled={!root.data?.next || root.isFetching}
-            onClick={() => setPage((value) => value + 1)}
-          >
-            <ChevronRight size={14} />
-          </Button>
-        </div>
-      </nav>
-      <div
-        className="min-h-8 border-t px-3 py-2 text-xs text-muted-foreground"
-        role="status"
-      >
-        {error ? (
-          <button
-            className="underline"
-            onClick={() =>
-              requests.filter((r) => r.isError).forEach((r) => r.refetch())
-            }
-          >
-            Could not load locations. Retry
-          </button>
-        ) : loading ? (
-          "Loading locations…"
-        ) : selected ? (
-          "Includes sublocations"
-        ) : (
-          ""
-        )}
-      </div>
+        <span className="sr-only" role="status" aria-live="polite">
+          {total ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, total)} of {total.toLocaleString()} {query ? "matches" : "root folders"}
+        </span>
+        <Pick label="File plan folders per page" hideLabel optional={false} value={pageSize}
+          onChange={(value) => { setPage(1); setPageSize(Number(value)); }}
+          choices={[25, 50, 100].map((size) => ({ value: size, label: `${size} / page` }))} />
+        <Button variant="outline" size="icon" aria-label="Previous file plan page"
+          disabled={page <= 1 || root.isFetching} onClick={() => setPage(value => value - 1)}>
+          <ChevronLeft size={14} />
+        </Button>
+        <span className="records-file-plan-page" aria-label={`Page ${page} of ${pageCount}`}>{page}/{pageCount.toLocaleString()}</span>
+        <Button variant="outline" size="icon" aria-label="Next file plan page"
+          disabled={!root.data?.next || root.isFetching} onClick={() => setPage(value => value + 1)}>
+          <ChevronRight size={14} />
+        </Button>
+      </nav>}
+      {(error || loading) && <div className="records-file-plan-feedback px-2 py-1 text-xs text-muted-foreground" role="status">
+        {error ? <button className="underline" onClick={() => requests.filter(r => r.isError).forEach(r => r.refetch())}>Could not load locations. Retry</button>
+          : <span className="sr-only">Loading locations…</span>}
+      </div>}
       <div
         role="separator"
         aria-label="Resize file plan"

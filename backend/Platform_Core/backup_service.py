@@ -158,6 +158,24 @@ def _include_auth_dependencies(included, tenant):
         included[Group].update(group_ids)
 
 
+def _include_signing_references(included, tenant):
+    """Include global signing references after descendant traversal, without traversing other tenants."""
+    if not apps.is_installed("SL_Signatures"):
+        return
+    Provider = apps.get_model("SL_Signatures", "Provider")
+    Capability = apps.get_model("SL_Signatures", "ProviderCapability")
+    Config = apps.get_model("SL_Signatures", "ProviderConfig")
+    Policy = apps.get_model("SL_Signatures", "SigningPolicy")
+    Package = apps.get_model("SL_Signatures", "Package")
+    Subscription = apps.get_model("SL_Signatures", "Subscription")
+    provider_ids = set(Config.objects.filter(tenant=tenant).values_list("provider_id", flat=True))
+    for policy in Policy.objects.filter(tenant=tenant):
+        provider_ids.update(policy.approved_providers.values_list("pk", flat=True))
+    included[Provider].update(provider_ids)
+    included[Capability].update(Capability.objects.filter(provider_id__in=provider_ids).values_list("pk", flat=True))
+    included[Package].update(Subscription.objects.filter(tenant=tenant).values_list("package_id", flat=True))
+
+
 def _serialize_model_records(model, ids):
     if not ids:
         return "[]"
@@ -188,7 +206,7 @@ def _write_media_files(archive, model, ids):
                 continue
 
             seen.add(file_name)
-            prefix = "private_records" if model._meta.label == "SL_Records.DocumentVersion" else "media"
+            prefix = "private_records" if model._meta.label in {"SL_Records.DocumentVersion", "Platform_Core.DigitalSignatureRequest"} or model._meta.app_label == "SL_Signatures" else "media"
             archive_name = f"{prefix}/{file_name.lstrip('/')}"
             try:
                 with storage.open(file_name, "rb") as handle:
@@ -213,6 +231,7 @@ def _create_tenant_scoped_archive(policy) -> Path:
     included = _seed_tenant_model_ids(tenant)
     _expand_descendant_model_ids(included)
     _include_auth_dependencies(included, tenant)
+    _include_signing_references(included, tenant)
 
     manifest = {
         "format": "tenant-scoped-export",

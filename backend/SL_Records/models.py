@@ -157,7 +157,9 @@ class Document(TenantRecord):
             ("manage_legal_hold", "Can manage records legal holds"),
             ("dispose_document", "Can approve controlled disposition"),
         ]
-        indexes = [models.Index(fields=["tenant", "department", "record_status"])]
+        indexes = [models.Index(fields=["tenant", "department", "record_status"]),
+                   models.Index(fields=["tenant", "-created_at", "-id"], name="records_tenant_browse_idx"),
+                   models.Index(fields=["tenant", "record_status", "-created_at", "-id"], name="records_status_browse_idx")]
 
 
 class CaptureProfile(TenantRecord):
@@ -212,6 +214,7 @@ class DocumentVersion(models.Model):
     class Meta:
         ordering = ["-number"]
         unique_together = [("document", "number")]
+        indexes = [models.Index(fields=["extraction_status", "id"], name="records_extract_queue_idx")]
 
 
 class DocumentEvent(models.Model):
@@ -224,6 +227,7 @@ class DocumentEvent(models.Model):
 
     class Meta:
         ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["document", "-created_at", "-id"], name="records_event_history_idx")]
 
 
 class DocumentAccess(models.Model):

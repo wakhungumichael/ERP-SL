@@ -12,17 +12,18 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from .inspection import inspection_blocker
 
 
-def preservation_package(document):
+def preservation_package(document, user):
     if document.record_status == "disposed":
         raise PermissionDenied("Disposed record files cannot be exported.")
     versions = list(document.versions.order_by("number"))
     if len(versions) > 100 or sum(v.size_bytes for v in versions) > 200 * 1024 * 1024 or document.events.count() > 1000:
         raise ValidationError("This document exceeds the interactive package limit. Ask an administrator to use the tenant backup procedure.")
     temporary = SpooledTemporaryFile(max_size=8 * 1024 * 1024)
+    from .access import filter_event_document_references
     manifest = {"format": "sl-erp-record-package-v1", "document_id": document.pk, "reference": document.reference,
                 "title": document.title, "exported_at": timezone.now().isoformat(),
-                "note": "Integrity manifest and repository evidence. This package is not immutable storage, a destruction certificate or preservation certification.", "versions": [],
-                "events": list(document.events.order_by("id").values("action", "actor__username", "reason", "created_at", "snapshot"))}
+                "note": "Integrity manifest and repository evidence. Related record and work references in events are limited to the exporter's current access. This package is not immutable storage, a destruction certificate or preservation certification.", "versions": [],
+                "events": filter_event_document_references(list(document.events.order_by("id").values("action", "actor__username", "reason", "created_at", "snapshot")), user)}
     try:
         with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             for version in versions:

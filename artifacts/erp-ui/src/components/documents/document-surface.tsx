@@ -3,7 +3,7 @@ import { useAuth } from "@/context/use-auth";
 import { Button } from "@/components/ui/button";
 
 /** A visible deterrent, not an operating-system screenshot restriction. */
-export function DocumentSurface({ children, className = "", contentClassName = "" }: { children: ReactNode; className?: string; contentClassName?: string }) {
+export function DocumentSurface({ children, className = "", contentClassName = "", toolbarActions }: { children: ReactNode; className?: string; contentClassName?: string; toolbarActions?: ReactNode }) {
   const { user } = useAuth();
   const root = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -18,6 +18,7 @@ export function DocumentSurface({ children, className = "", contentClassName = "
   const identity = String(user?.username || user?.email || user?.id || "Authenticated viewer");
   return <div ref={root} className={`records-document-surface ${className}`} data-document-surface>
     <div className="flex items-center justify-end gap-2 border-b bg-background p-1">
+      {toolbarActions}
       {error && <span role="alert" className="text-sm">{error}</span>}
       <Button type="button" size="sm" variant="ghost" onClick={async () => {
         setError("");

@@ -12,6 +12,9 @@ SL-ERP is a multi-module ERP and SaaS platform built with Django, Django REST Fr
 
 ## Key Documents
 
+- SL SIEM working draft, setup and architecture: [docs/SIEM_DRAFT.md](docs/SIEM_DRAFT.md)
+- Wazuh provider configuration and integration status: [docs/WAZUH_INTEGRATION.md](docs/WAZUH_INTEGRATION.md)
+
 - Workspace tabs, Home, and table controls: [docs/WORKSPACE_UI.md](docs/WORKSPACE_UI.md)
 
 - Local development: [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md)

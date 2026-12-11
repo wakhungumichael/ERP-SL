@@ -22,7 +22,12 @@ const reduce = (a) => (state = model.workspaceReducer(state, a));
 reduce({ type: "open", path: "/sales/customers" });
 const first = state.activeId;
 reduce({ type: "navigate", id: first, path: "/sales/customers/1" });
+reduce({ type: "open", path: "/sales/customers" });
+assert.equal(state.activeId, first);
+assert.equal(model.tabPath(state.tabs[1]), "/sales/customers", "Opening an existing root visits the requested screen");
 reduce({ type: "travel", id: first, delta: -1 });
+assert.equal(model.tabPath(state.tabs[1]), "/sales/customers/1");
+reduce({ type: "travel", id: first, delta: 1 });
 assert.equal(model.tabPath(state.tabs[1]), "/sales/customers");
 reduce({ type: "open", path: "/projects/tasks" });
 const second = state.activeId;
@@ -265,6 +270,9 @@ try {
     timeout: 60000,
   });
   await page.getByRole("heading", { name: "Welcome, UI" }).waitFor();
+  await expect(page.locator('aside a[href="/sales/customers"]').first().locator('svg')).toHaveAttribute('data-navigation-icon', 'Users');
+  await expect(page.locator('aside a[href="/projects/tasks"]').first().locator('svg')).toHaveAttribute('data-navigation-icon', 'ListChecks');
+  await expect(page.locator('aside a[href="/payments/invoices"]').first().locator('svg')).toHaveAttribute('data-navigation-icon', 'Receipt');
   await page.screenshot({ path: `${artifactDir}/home-desktop.png` });
   await page.locator('aside a[href="/sales/customers"]').first().click();
   await expect(page.locator('aside a[href="/sales/customers"]').first()).toHaveAttribute('aria-current', 'page');

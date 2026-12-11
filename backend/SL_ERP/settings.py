@@ -4,6 +4,7 @@ Django settings for SL_ERP project.
 """
 import importlib.util
 import os
+import json
 from pathlib import Path
 
 import dj_database_url
@@ -111,6 +112,8 @@ INSTALLED_APPS = [
     "SL_Ticketing",
     "SL_Projects",
     "SL_Records",
+    "SL_Signatures",
+    "SL_SIEM",
     "rest_framework",
     "rest_framework.authtoken",
     "django_filters",
@@ -123,6 +126,10 @@ if SL_PRODUCT_PROFILE != "erp":
     # Fresh standalone databases have their own checked-in baseline. Never
     # replace the full ERP migration graph or fake-apply this to an ERP database.
     MIGRATION_MODULES = {app: f"product_migrations.{SL_PRODUCT['migration_family']}.{app}" for app in SL_PRODUCT_APPS}
+    # SIEM has an independent migration graph; only Platform Core reuses the
+    # established standalone baseline. Existing ERP migrations remain intact.
+    if "SL_SIEM" in SL_PRODUCT_APPS:
+        MIGRATION_MODULES["SL_SIEM"] = "SL_SIEM.migrations"
 
 # Conditionally add rangefilter if available
 try:
@@ -294,6 +301,7 @@ CELERY_TASK_TRACK_STARTED = True
 # are promoted to discrepancies even without a Celery worker or Redis.
 from celery.schedules import crontab  # noqa: E402
 CELERY_BEAT_SCHEDULE = {
+    "sweep-signing-jobs": {"task": "SL_Signatures.tasks.sweep_signing_jobs", "schedule": crontab(minute="*")},
     "check-product-updates": {"task": "Platform_Core.tasks.check_product_updates", "schedule": crontab(minute="15")},
     "refresh-product-license": {"task": "Platform_Core.tasks.refresh_product_license", "schedule": crontab(minute="0")},
     "sweep-overweight-discrepancies": {
@@ -311,6 +319,15 @@ CELERY_BEAT_SCHEDULE = {
 }
 CELERY_BEAT_SCHEDULE = {key: value for key, value in CELERY_BEAT_SCHEDULE.items()
                         if value["task"].split(".")[0] in SL_PRODUCT_APPS}
+
+SIGNING_CREDENTIAL_KEY = os.getenv("SIGNING_CREDENTIAL_KEY", "")
+SIGNING_WEBHOOK_ALLOWED_HOSTS = env_list("SIGNING_WEBHOOK_ALLOWED_HOSTS", [])
+SIGNING_MESSAGING_ALLOWED_HOSTS = env_list("SIGNING_MESSAGING_ALLOWED_HOSTS", [])
+SIGNING_STORAGE_ROOT = os.getenv("SIGNING_STORAGE_ROOT", str(BASE_DIR / "private_records"))
+SIGNING_STORAGE_ALIAS = os.getenv("SIGNING_STORAGE_ALIAS", "")
+SIGNING_LIBREOFFICE_PATH = os.getenv("SIGNING_LIBREOFFICE_PATH", "")
+SIGNING_SELF_REGISTRATION = env_bool("SIGNING_SELF_REGISTRATION", SL_PRODUCT_PROFILE == "signatures")
+SIGNING_TRIAL_PACKAGE_CODE = os.getenv("SIGNING_TRIAL_PACKAGE_CODE", "starter")
 
 # ── Logging ───────────────────────────────────────────────────────────────────
 LOGGING = {
@@ -344,6 +361,11 @@ RECORDS_CLAMD_HOST = os.getenv("RECORDS_CLAMD_HOST", "")
 RECORDS_CLAMD_PORT = int(os.getenv("RECORDS_CLAMD_PORT", "3310"))
 RECORDS_REQUIRE_MALWARE_SCAN = env_bool("RECORDS_REQUIRE_MALWARE_SCAN", False)
 RECORDS_SIGNATURE_TRUST_ROOTS = env_list("RECORDS_SIGNATURE_TRUST_ROOTS", [])
+DOCUMENT_SIGNATURE_TRUST_ROOTS = env_list("DOCUMENT_SIGNATURE_TRUST_ROOTS", RECORDS_SIGNATURE_TRUST_ROOTS)
+# Profiles contain operator-managed paths and environment variable names only.
+# Never serialize this registry or include keys/passwords in product exports.
+DIGITAL_SIGNATURE_PROFILES = json.loads(os.getenv("DIGITAL_SIGNATURE_PROFILES", "{}"))
+DIGITAL_SIGNATURE_STORAGE_ROOT = Path(os.getenv("DIGITAL_SIGNATURE_STORAGE_ROOT", str(BASE_DIR / "private_records")))
 RECORDS_REQUIRE_VALID_SIGNATURE = env_bool("RECORDS_REQUIRE_VALID_SIGNATURE", False)
 
 # Use a private Django storage backend; object locking is configured/enforced by

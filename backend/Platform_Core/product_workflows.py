@@ -15,6 +15,9 @@ def restrict_items(qs, user):
     if includes_app("SL_Records"):
         from SL_Records.access import restrict_classified_workflow_items
         qs = restrict_classified_workflow_items(qs, user)
+    if includes_app("SL_SIEM"):
+        from SL_SIEM.workflows import restrict_items as restrict_siem_items
+        qs = restrict_siem_items(qs, user)
     return qs
 
 

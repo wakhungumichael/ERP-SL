@@ -127,13 +127,13 @@ export function WorkflowForwardButton({
   if (moduleSlug === "records") {
     if (requirement.isLoading)
       return (
-        <p className="text-sm text-muted-foreground" role="status">
+        <p data-workflow-feedback className="text-sm text-muted-foreground" role="status">
           Checking approval setup...
         </p>
       );
     if (requirement.isError)
       return (
-        <div role="alert" className="text-sm text-destructive">
+        <div data-workflow-feedback role="alert" className="text-sm text-destructive">
           {requirement.error.message}{" "}
           <Button variant="outline" onClick={() => requirement.refetch()}>
             Retry approval setup
@@ -142,14 +142,14 @@ export function WorkflowForwardButton({
       );
     if (requirement.isSuccess && !requirement.data?.required)
       return (
-        <p className="max-w-md text-sm text-muted-foreground">
+        <p data-workflow-feedback className="max-w-md text-sm text-muted-foreground">
           Approval workflow is not configured for this document. Ask your
           administrator to publish and bind an EDRMS workflow.
         </p>
       );
     if (requirement.data?.can_forward === false)
       return (
-        <p className="max-w-md text-sm text-muted-foreground">
+        <p data-workflow-feedback className="max-w-md text-sm text-muted-foreground">
           Your selected role cannot submit this document for approval. Ask an
           authorized document editor or administrator.
         </p>

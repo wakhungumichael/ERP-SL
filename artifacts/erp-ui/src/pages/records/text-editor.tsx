@@ -9,10 +9,14 @@ import { useUnsavedWarning } from "./experience";
 import { recordsApi } from "./shared";
 
 type Snapshot = { content: string; version: number; revision: number };
-export function TextEditor({ documentId, refresh }: { documentId: number; refresh: () => unknown }) {
+export function TextEditor({ documentId, refresh, open: controlledOpen, onOpenChange, showTrigger = true }: {
+  documentId: number; refresh: () => unknown; open?: boolean; onOpenChange?: (open: boolean) => void; showTrigger?: boolean;
+}) {
   const { token } = useAuth();
   const active = useWorkspaceTab()?.active !== false;
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = onOpenChange ?? setInternalOpen;
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [content, setContent] = useState("");
   const [reason, setReason] = useState("");
@@ -39,7 +43,7 @@ export function TextEditor({ documentId, refresh }: { documentId: number; refres
     finally { setBusy(false); }
   };
   return <>
-    <Button variant="outline" onClick={() => setOpen(true)}>Edit text</Button>
+    {showTrigger && <Button variant="outline" onClick={() => setOpen(true)}>Edit text</Button>}
     <Dialog dirtyTracking="caller" open={open && active} onOpenChange={value => { if (value || (!busy && canClose())) setOpen(value); }}>
       <DialogContent className="max-w-5xl">
         <DialogHeader><DialogTitle>Edit text document</DialogTitle></DialogHeader>

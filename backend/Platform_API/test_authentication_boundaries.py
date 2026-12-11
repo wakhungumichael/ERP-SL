@@ -33,6 +33,15 @@ PUBLIC_ACTIONS = {
     'StationAgentAPIView': {'POST'},
 }
 
+# These signing entry points deliberately accept anonymous requests. Registration
+# is feature gated; activation and verification validate their supplied tokens.
+# Match exact routes so a similarly named private handler is never exempted.
+PUBLIC_SIGNING_ACTIONS = {
+    ('api/signing/v1/public/register/', 'POST'),
+    ('api/signing/v1/public/activate/', 'POST'),
+    ('api/signing/v1/public/verify/', 'POST'),
+}
+
 
 def api_patterns(patterns=None, prefix=''):
     for entry in patterns or get_resolver().url_patterns:
@@ -57,6 +66,8 @@ class AuthenticationBoundaryTests(SimpleTestCase):
                 if (actions and method not in actions) or (not actions and not hasattr(cls, method)):
                     continue
                 if method.upper() in PUBLIC_ACTIONS.get(cls.__name__, set()):
+                    continue
+                if (route, method.upper()) in PUBLIC_SIGNING_ACTIONS:
                     continue
                 with self.subTest(route=route, method=method):
                     # Authentication and permissions must reject the request

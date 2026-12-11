@@ -156,6 +156,11 @@ export function productApp(source, profile) {
           );
           if (attribute && ts.isStringLiteral(attribute.initializer)) {
             const route = attribute.initializer.text;
+            if (
+              profile.id === "siem" &&
+              ["/signing", "/platform/signatures"].includes(route)
+            )
+              return undefined;
             if (route === "/platform/products") return undefined;
             if (
               ["/dashboard", "/workspace/operations/dashboard"].includes(route)
@@ -165,7 +170,7 @@ export function productApp(source, profile) {
                 node.openingElement,
                 [
                   ts.factory.createJsxSelfClosingElement(
-                    ts.factory.createIdentifier("RecordsOverview"),
+                    ts.factory.createIdentifier(profile.id === "siem" ? "SiemWorkspace" : profile.id === "signatures" ? "SigningWorkspace" : "RecordsOverview"),
                     undefined,
                     ts.factory.createJsxAttributes([]),
                   ),
@@ -243,7 +248,7 @@ export function exportProduct(
     throw new Error("Invalid release provenance.");
   const profile = resolveProfile(profileName);
   // Only profiles with a reviewed migration family and packaging contract ship.
-  if (!["erp", "edrms"].includes(profile.id))
+  if (!["erp", "edrms", "signatures", "siem"].includes(profile.id))
     throw new Error(
       "This profile has not passed standalone packaging acceptance.",
     );
@@ -269,6 +274,14 @@ export function exportProduct(
   if (realAncestor !== root && !realAncestor.startsWith(root + path.sep))
     throw new Error("Output parent escapes the workspace through a link.");
   const files = new Map();
+  const siemExcludedSources = new Set([
+    "backend/Platform_Core/digital_signatures.py",
+    "backend/Platform_Core/signature_models.py",
+    "backend/Platform_Core/signature_verification.py",
+    "backend/Platform_API/modules/platform/digital_signatures.py",
+  ]);
+  const excludeSiemSource = (name) =>
+    profile.id === "siem" && siemExcludedSources.has(name);
   function put(name, contents) {
     name = normalize(name);
     if (name.startsWith("/") || name.split("/").includes(".."))
@@ -284,7 +297,23 @@ export function exportProduct(
       throw new Error(`Source escapes workspace: ${name}`);
     if (fs.lstatSync(path.join(root, name)).isSymbolicLink())
       throw new Error(`Source symlink is not allowed: ${name}`);
-    put(name, fs.readFileSync(resolved));
+    let contents = fs.readFileSync(resolved);
+    if (profile.id === "siem") {
+      let source = contents.toString("utf8");
+      if (name === "backend/Platform_Core/models.py") {
+        source = source.replace(
+          /^from \.signature_models import DigitalSigningPolicy, DigitalSignatureRequest  # noqa: F401\r?\n/m,
+          "",
+        );
+      }
+      if (name === "backend/Platform_API/modules/platform/urls.py") {
+        source = source
+          .replace(/^from \. import digital_signatures\r?\n/m, "")
+          .replace(/^\s*path\("digital-signatures\/.*\r?\n/gm, "");
+      }
+      contents = source;
+    }
+    put(name, contents);
   }
   function tree(directory, accept) {
     for (const entry of fs.readdirSync(path.join(root, directory), {
@@ -308,12 +337,30 @@ export function exportProduct(
     if (app === "Platform_API") continue;
     tree(
       `backend/${app}`,
-      (name) => name.endsWith(".py") && !/(?:^|\/)test[^/]*\.py$/.test(name),
+      (name) =>
+        name.endsWith(".py") &&
+        !/(?:^|\/)test[^/]*\.py$/.test(name) &&
+        !excludeSiemSource(name),
     );
-    if (profile.id === "erp") {
+    if (profile.id === "erp" || ["SL_Signatures", "SL_SIEM"].includes(app)) {
       const migrations = `backend/${app}/migrations`;
-      if (fs.existsSync(path.join(root, migrations)))
-        tree(migrations, (name) => name.endsWith(".py"));
+      if (fs.existsSync(path.join(root, migrations))) {
+        if (profile.id === "siem" && app === "SL_SIEM") {
+          for (const entry of fs.readdirSync(path.join(root, migrations))) {
+            if (!entry.endsWith(".py")) continue;
+            const name = `${migrations}/${entry}`;
+            const contents = fs
+              .readFileSync(path.join(root, name), "utf8")
+              .replaceAll(
+                "('Platform_Core', '0085_digital_signatures_menu')",
+                "('Platform_Core', '0005_tenant_dashboard_visibility')",
+              );
+            put(name, contents);
+          }
+        } else {
+          tree(migrations, (name) => name.endsWith(".py"));
+        }
+      }
     }
   }
   tree(
@@ -341,7 +388,10 @@ export function exportProduct(
   for (const name of apiModules)
     tree(
       `backend/Platform_API/modules/${name}`,
-      (file) => file.endsWith(".py") && !/(?:^|\/)test[^/]*\.py$/.test(file),
+      (file) =>
+        file.endsWith(".py") &&
+        !/(?:^|\/)test[^/]*\.py$/.test(file) &&
+        !excludeSiemSource(file),
     );
   const coreCommands = [
     "bootstrap_product",
@@ -377,9 +427,11 @@ export function exportProduct(
     put(`backend/${app}/management/__init__.py`, "");
   }
   if (profile.id !== "erp") {
-    tree(`backend/product_migrations/${profile.migration_family}`, (file) =>
-      file.endsWith(".py"),
+    tree(`backend/product_migrations/${profile.migration_family}${profile.id === "siem" ? "/Platform_Core" : ""}`, (file) =>
+      file.endsWith(".py") &&
+      !(profile.id === "siem" && /\/000[67]_digital_signatures/.test(file)),
     );
+    if (profile.id === "siem") put(`backend/product_migrations/${profile.migration_family}/__init__.py`, "");
     put("backend/product_migrations/__init__.py", "");
   }
   copy("backend/manage.py");
@@ -393,11 +445,11 @@ export function exportProduct(
     ),
   );
   copy(
-    profile.id === "edrms"
+    ["edrms", "signatures", "siem"].includes(profile.id)
       ? "deployment/products/edrms-requirements.txt"
       : "backend/requirements.txt",
   );
-  if (profile.id === "edrms") {
+  if (["edrms", "signatures", "siem"].includes(profile.id)) {
     put(
       "backend/requirements.txt",
       files.get("deployment/products/edrms-requirements.txt"),
@@ -598,6 +650,7 @@ export function exportProduct(
   ])
     copy(`artifacts/erp-ui/public/${name}`);
   copy("deployment/products/compose.yml");
+  if (profile.id === "siem") copy("deployment/products/compose.siem.yml");
   copy("deployment/products/compose.onlyoffice.yml");
   copy("deployment/products/compose.file-safety.yml");
   copy("deployment/products/onlyoffice.env.example");
@@ -605,7 +658,21 @@ export function exportProduct(
   copy("deployment/products/frontend.Dockerfile");
   copy("deployment/nginx/docker.conf");
   copy("docs/PRODUCT_INSTALLATION.md");
+  if (profile.id === "siem") {
+    copy("docs/SIEM_DRAFT.md");
+    copy("docs/WAZUH_INTEGRATION.md");
+      copy("scripts/start-wazuh-tunnel.ps1");
+      copy("scripts/wazuh-certificates.py");
+      copy("scripts/wazuh_public_certificates_remote.py");
+  }
   copy("docs/PRODUCT_UPDATES.md");
+  if (
+    profile.id !== "siem" ||
+    profile.modules.includes("digital-signatures")
+  )
+    copy("docs/DIGITAL_SIGNATURES.md");
+  if (profile.modules.includes("digital-signatures")) copy("docs/SIGNING_ENGINE.md");
+  copy("docs/EDRMS_STORAGE_AND_LOADING.md");
   copy("docs/CENTRAL_RELEASE_CONTROL.md");
   copy("docs/DEPLOYMENT_SERVERS_AND_LICENSING.md");
   copy("deployment/products/prepare-update.py");
@@ -633,7 +700,8 @@ export function exportProduct(
   put(
     ".env.example",
     files.get(".env.example").toString() +
-      "SL_PRODUCT_LICENSE_REQUIRED=true\nSL_PRODUCT_AUTHORITY_ENABLED=false\nSL_LICENSE_PUBLIC_KEY=\nSL_LICENSE_KEY=\nSL_LICENSE_AUTHORITY_URL=\nSL_LICENSE_CERTIFICATE_FILE=/app/backend/private_config/product.license\n",
+      "SL_PRODUCT_LICENSE_REQUIRED=true\nSL_PRODUCT_AUTHORITY_ENABLED=false\nSL_LICENSE_PUBLIC_KEY=\nSL_LICENSE_KEY=\nSL_LICENSE_AUTHORITY_URL=\nSL_LICENSE_CERTIFICATE_FILE=/app/backend/private_config/product.license\n" +
+      (profile.modules.includes("digital-signatures") ? "SIGNING_CREDENTIAL_KEY=\nSIGNING_MESSAGING_ALLOWED_HOSTS=\nSIGNING_WEBHOOK_ALLOWED_HOSTS=\nSIGNING_LIBREOFFICE_PATH=\nSIGNING_SELF_REGISTRATION=false\nSIGNING_TRIAL_PACKAGE_CODE=starter\n" : ""),
   );
   for (const [name] of files) {
     if (
@@ -643,7 +711,7 @@ export function exportProduct(
       /\.(?:sqlite3?|db|pem|key|log|eml|zip)$/i.test(name)
     )
       throw new Error(`Private path in export: ${name}`);
-    if (profile.id !== "erp" && /^backend\/SL_(?!ERP\/|Records\/)/.test(name))
+    if (profile.id !== "erp" && /^backend\/SL_/.test(name) && !["SL_ERP", ...appNames].some(app => name.startsWith(`backend/${app}/`)))
       throw new Error(`Excluded backend source: ${name}`);
   }
   const inventory = [...files]

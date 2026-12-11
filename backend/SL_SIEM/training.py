@@ -1,0 +1,31 @@
+"""Versioned knowledge checks; answers never cause endpoint activity."""
+ASSESSMENTS = {
+    'authentication': {'title': 'Investigating repeated failed sign-ins', 'version': 1, 'questions': [
+        {'id': 'evidence', 'prompt': 'An alert reports eight failed sign-ins. What is the first useful step?',
+            'options': ['Confirm compromise immediately', 'Review timestamps, account, endpoint and source evidence', 'Delete the source events'],
+            'answer': 1, 'feedback': 'An alert is a review cue. Validate the underlying account, endpoint, source and time window before concluding intent.'},
+        {'id': 'scope', 'prompt': 'Where should a benign training investigation be performed?',
+            'options': ['In the synthetic training workspace', 'By attempting passwords against a live account', 'By changing a production endpoint'],
+            'answer': 0, 'feedback': 'Synthetic observations are isolated from imported Wazuh evidence and require no live login attempts.'},
+        {'id': 'response', 'prompt': 'How should a potentially disruptive response be handled?',
+            'options': ['Execute an unreviewed command', 'Ignore the alert', 'Validate evidence, agree ownership and obtain the required change approval'],
+            'answer': 2, 'feedback': 'Response coordination requires evidence, accountable ownership and approved action. The ERP playbook records these decisions.'},
+        {'id': 'closure', 'prompt': 'What makes a useful investigation closure note?',
+            'options': ['Only the word fixed', 'Evidence reviewed, decision, approved actions and verification outcome', 'A claim that no future attack is possible'],
+            'answer': 1, 'feedback': 'Record evidence, decision, action references, verification and any remaining risk for later review.'},
+    ]},
+    'remediation': {'title': 'Vulnerability and configuration remediation', 'version': 1, 'questions': [
+        {'id': 'finding', 'prompt': 'What does a Wazuh package vulnerability finding establish?',
+            'options': ['A package/version was reported against vulnerability intelligence', 'Confirmed successful exploitation', 'A completed patch change'],
+            'answer': 0, 'feedback': 'A package finding is exposure evidence. Validate applicability and the approved remediation path; it does not establish exploitation.'},
+        {'id': 'coverage', 'prompt': 'Only some endpoints have complete state snapshots. How should totals be presented?',
+            'options': ['As complete organization coverage', 'Hide collection timestamps', 'Show collected endpoint coverage and source freshness alongside totals'],
+            'answer': 2, 'feedback': 'Missing snapshots are evidence gaps. Counts must be read with collection coverage and age.'},
+        {'id': 'verify', 'prompt': 'When can a source-backed remediation be closed?',
+            'options': ['When a user clicks closed without evidence', 'After the approved change and a complete fresh source snapshot verify the finding is no longer reported', 'Whenever a report is downloaded'],
+            'answer': 1, 'feedback': 'Source status and analyst workflow are separate. Verify the approved change and the complete source state before closure.'},
+        {'id': 'score', 'prompt': 'What does a source SCA policy score describe?',
+            'options': ['Results for that endpoint policy assessment', 'Automatic legal compliance certification', 'Proof all assets are secure'],
+            'answer': 0, 'feedback': 'The score describes a specific source assessment. Scope, scan age, coverage and human review remain necessary.'},
+    ]},
+}

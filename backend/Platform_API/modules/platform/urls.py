@@ -1,6 +1,7 @@
 from .public_documents import PublicPrintedDocumentAPIView
 from . import products
 from . import product_updates
+from . import digital_signatures
 # Copyright (c) 2026 Siakora Labs Limited. Author: Michael Wakhungu.
 from django.urls import path
 from .setup_import import SetupImportView
@@ -120,6 +121,11 @@ from .views import (
 
 
 urlpatterns = [
+    path("digital-signatures/capabilities/", digital_signatures.SignatureCapabilities.as_view()),
+    path("digital-signatures/settings/", digital_signatures.SignatureSettings.as_view()),
+    path("digital-signatures/requests/", digital_signatures.SignatureRequests.as_view()),
+    path("digital-signatures/requests/<uuid:pk>/", digital_signatures.SignatureRequestDetail.as_view()),
+    path("digital-signatures/requests/<uuid:pk>/files/<slug:kind>/", digital_signatures.SignatureFile.as_view()),
     path("public/documents/<str:token>/", PublicPrintedDocumentAPIView.as_view(), name="public-printed-document"),
     path("organization-units/options/", OrganizationUnitOptionsView.as_view()),
     path("organization-units/", OrganizationUnitListView.as_view()),

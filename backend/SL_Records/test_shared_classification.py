@@ -24,6 +24,24 @@ class SharedClassificationTests(TestCase):
     def update(self, pk, **kwargs):
         return self.client.patch(f"/api/records/configuration/classifications/{pk}/", kwargs, format="json")
 
+    def test_bounded_location_lookup_matches_full_graph_and_ignores_other_tenants(self):
+        from SL_Records.classification import ClassificationGraph, classification_locations
+        root = Classification.objects.create(tenant=self.tenant, code="ROOT", name="Root", level="organization")
+        first = Classification.objects.create(tenant=self.tenant, code="A", name="A", level="department", parent=root)
+        second = Classification.objects.create(tenant=self.tenant, code="B", name="B", level="department", parent=root)
+        leaf = Classification.objects.create(tenant=self.tenant, code="LEAF", name="Leaf", level="type", parent=first)
+        leaf.additional_parents.add(second)
+        foreign = Classification.objects.create(tenant=self.foreign, code="X", name="Foreign", level="department")
+        leaf.additional_parents.add(foreign)
+        Classification.objects.bulk_create([Classification(tenant=self.tenant, code=f"unrelated-{i}", name="Unrelated", level="type") for i in range(100)])
+        self.assertEqual(classification_locations(self.tenant, leaf.pk), ClassificationGraph(self.tenant).locations(leaf.pk))
+        self.assertEqual(len(classification_locations(self.tenant, leaf.pk)), 4)
+        self.assertEqual(classification_locations(self.foreign, leaf.pk), [])
+        document = self.document(classification=leaf)
+        response = self.client.get(f"/api/records/documents/{document.pk}/?summary=true")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["classification_locations"], classification_locations(self.tenant, leaf.pk))
+
     def test_create_one_identity_under_multiple_parents_and_edit_everywhere(self):
         hr, finance = self.parents()
         created = self.create_shared([hr, finance])

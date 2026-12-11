@@ -1,0 +1,13 @@
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {Router} from 'wouter';
+import {AuthContext} from './src/context/auth-context';
+import {TooltipProvider} from './src/components/ui/tooltip';
+import SigningWorkspace from './src/pages/signing/workspace';
+import {SigningInvitation, SigningVerification} from './src/pages/signing/public';
+import './src/index.css';
+const client = new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});
+const value = {token:'synthetic-signing-review',user:{id:42,active_membership_id:1,branch_id:1,active_role:'system_admin',is_org_admin:true},role:'tenant_admin',isAuthenticated:true,isLoading:false,authErrorStatus:null,setToken(){},clearToken(){},async refreshUser(){}};
+const params = new URLSearchParams(location.search);
+createRoot(document.getElementById('root')!).render(<QueryClientProvider client={client}><AuthContext.Provider value={value as any}><TooltipProvider><Router>{params.has('invite') ? <SigningInvitation/> : params.has('verify') ? <SigningVerification/> : <SigningWorkspace/>}</Router></TooltipProvider></AuthContext.Provider></QueryClientProvider>);

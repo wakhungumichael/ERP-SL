@@ -52,6 +52,11 @@ type Health = {
   folder_aliases: string[];
   note: string;
 };
+type CaptureQueuePage = {
+  results: { id: number; number: number; original_name: string; uploaded_at: string; document_id: number; document__reference: string; document__title: string }[];
+  has_more: boolean;
+  next_cursor: string | null;
+};
 const languageNames: Record<string, string> = {
   eng: "English",
   swa: "Swahili",
@@ -98,6 +103,13 @@ export default function CaptureSettings() {
     permitted,
   );
   const health = useRecords<Health>("capture-health/", permitted);
+  const queueHealth = useRecords<{waiting: boolean; needs_attention: boolean; partially_searchable: boolean}>("capture-queue-health/", permitted && section === "ocr");
+  const [queueStatus, setQueueStatus] = useState("failed");
+  const [queueCursors, setQueueCursors] = useState<string[]>([""]);
+  const cursor = queueCursors[queueCursors.length - 1];
+  const queueParams = new URLSearchParams({ status: queueStatus });
+  if (cursor) queueParams.set("cursor", cursor);
+  const queue = useRecords<CaptureQueuePage>(`capture-queue/?${queueParams}`, permitted && section === "ocr");
   const stations = useRecords<
     { id: number; name: string; connection_type?: string; adapter?: string; device?: string; last_seen: string | null }[]
   >("scanner-stations/", permitted);
@@ -224,6 +236,33 @@ export default function CaptureSettings() {
               <p className="text-muted-foreground">Online indicates a recent workstation heartbeat; it does not verify the physical scanner.</p>
             </div>
           </ERPPanel>)}
+        {section === "ocr" && <ERPPanel title={<h2>Files being prepared</h2>} actions={<Button variant="outline" size="sm" disabled={queueHealth.isFetching || queue.isFetching} onClick={() => { void queueHealth.refetch(); void queue.refetch(); }}>Refresh</Button>}>
+          <div className="space-y-2 p-4 text-sm">
+            {queueHealth.isLoading ? <p role="status">Checking file preparation…</p> : queueHealth.isError ? <p role="alert">File preparation status could not be checked.</p> : queueHealth.data && <>
+              <p>{queueHealth.data.waiting ? "Some files are waiting for safety checks or text recognition." : "No files are currently marked as waiting."}</p>
+              <p>{queueHealth.data.needs_attention ? "Some files could not be prepared. Open their document details to review and retry." : "No files are currently marked as needing a retry."}</p>
+              {queueHealth.data.partially_searchable && <p>Some files are only partly searchable. Review the file details for more information.</p>}
+              <p className="text-xs text-muted-foreground">This shows saved file statuses. It does not confirm that a processing worker is running or that every file is safe.</p>
+            </>}
+          </div>
+          <div className="space-y-3 border-t p-4 text-sm">
+            <label className="flex flex-wrap items-center gap-2">Show files
+              <select aria-label="Preparation status" className="rounded-md border bg-background px-3 py-2" value={queueStatus} onChange={event => { setQueueStatus(event.target.value); setQueueCursors([""]); }}>
+                <option value="failed">Need attention</option>
+                <option value="pending">Waiting</option>
+                <option value="partial">Partly searchable</option>
+              </select>
+            </label>
+            {queue.isLoading ? <p role="status">Loading files…</p> : queue.isError ? <p role="alert">Files could not be loaded. <button className="underline" onClick={() => queue.refetch()}>Try again</button></p> : !queue.data?.results.length ? <p>No accessible files are in this group.</p> : <ul className="divide-y rounded-md border">
+              {queue.data.results.map(file => <li key={file.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+                <div className="min-w-0"><p className="break-words font-medium">{file.document__title}</p><p className="break-words text-muted-foreground">{file.document__reference} · Version {file.number} · {file.original_name}</p></div>
+                <Button asChild variant="outline" size="sm"><Link href={`/records/${file.document_id}?return=${encodeURIComponent('/records/capture?section=ocr')}`}>Open document</Link></Button>
+              </li>)}
+            </ul>}
+            <div className="flex flex-wrap items-center gap-2"><Button variant="outline" size="sm" disabled={queueCursors.length === 1 || queue.isFetching} onClick={() => setQueueCursors(previous => previous.slice(0, -1))}>Previous</Button><span>Page {queueCursors.length}</span><Button variant="outline" size="sm" disabled={!queue.data?.has_more || queue.isFetching} onClick={() => { if (queue.data?.next_cursor) setQueueCursors(previous => [...previous, queue.data!.next_cursor!]); }}>Next</Button></div>
+            <p className="text-xs text-muted-foreground">Only documents you can access are shown. Open a document to review its file checks and retry if your role permits it. Results may change while files are processed.</p>
+          </div>
+        </ERPPanel>}
         <Dialog open={stationOpen} onOpenChange={(value) => { if (!value && stationSecret && !window.confirm("Close without saving the one-time scanner configuration?")) return; setStationOpen(value); if (!value) { setStationSecret(""); setStationConfig(""); } }}>
           <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
             <DialogHeader><DialogTitle>{stationSecret ? "Save scanner configuration" : "Add scanner"}</DialogTitle></DialogHeader>

@@ -14,6 +14,7 @@ export type WorkspaceState = {
 };
 export type WorkspaceAction =
   | { type: "open"; path: string }
+  | { type: "open-new"; path: string }
   | { type: "select"; id: string }
   | { type: "navigate"; id: string; path: string; replace?: boolean }
   | { type: "travel"; id: string; delta: number }
@@ -52,12 +53,17 @@ export function workspaceReducer(
   state: WorkspaceState,
   action: WorkspaceAction,
 ): WorkspaceState {
-  if (action.type === "open") {
+  if (action.type === "open" || action.type === "open-new") {
     const path = workspacePath(action.path);
     const existing = state.tabs.find(
       (tab) => tab.root === path || tabPath(tab) === path,
     );
-    if (existing) return { ...state, activeId: existing.id };
+    if (existing && action.type === "open") {
+      const selected = { ...state, activeId: existing.id };
+      return tabPath(existing) === path
+        ? selected
+        : workspaceReducer(selected, { type: "navigate", id: existing.id, path });
+    }
     const id = `window-${state.serial + 1}`;
     return {
       tabs: [

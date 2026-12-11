@@ -1,4 +1,6 @@
 import PlanningWorkspace from "@/pages/budgeting/planning";
+import SiemWorkspace from "@/pages/siem/workspace";
+import SiemModule from "@/pages/siem/modules";
 import { useMemo } from "react";
 import SharedDocument from "@/pages/public/shared-document";
 import MyPayslips from "@/pages/hr/my-payslips";
@@ -25,7 +27,7 @@ import { AuthProvider } from "@/context/auth-context";
 
 import { useAuth } from "@/context/use-auth";
 import { isPublicRoute, signInPath } from "@/lib/auth-navigation";
-import { IS_STANDALONE } from "@/lib/product-config";
+import { IS_STANDALONE, PRODUCT } from "@/lib/product-config";
 import type { AppRole } from "@/lib/roles";
 import { CAN_VIEW_REPORTS_WORKSPACE } from "@/lib/roles";
 import Login from "@/pages/login";
@@ -69,6 +71,10 @@ import Subscriptions from "@/pages/platform/subscriptions";
 import Licenses from "@/pages/platform/licenses";
 import Products from "@/pages/platform/products";
 import SystemUpdates from "@/pages/platform/system-updates";
+import DigitalSignatures from "@/pages/platform/signatures";
+import SigningWorkspace from "@/pages/signing/workspace";
+import { SigningInvitation, SigningVerification } from "@/pages/signing/public";
+import { SigningRegistration, SigningActivation } from "@/pages/signing/registration";
 import Integrations from "@/pages/platform/integrations";
 import Workspace from "@/pages/platform/workspace";
 import WorkflowCenter from "@/pages/platform/workflows";
@@ -81,6 +87,7 @@ import ProjectDetail from "@/pages/projects/project-detail";
 import ProjectsReports from "@/pages/projects/reports";
 import ProjectFollowUps from "@/pages/projects/follow-ups";
 import RecordsWorkspace from "@/pages/records/workspace";
+import RecordsBrowse from "@/pages/records/browse";
 import RecordDetail from "@/pages/records/detail";
 import RecordsConfiguration from "@/pages/records/configuration";
 import RecordsOverview from "@/pages/records/overview";
@@ -138,7 +145,7 @@ const queryClient = new QueryClient({
     onError: (error, query) => {
       // Loading errors rarely have a page-level handler. Give users a clear
       // notification without duplicating mutation toasts managed by forms.
-      if (query.state.data !== undefined) return;
+      if (query.state.data !== undefined || query.meta?.suppressGlobalError) return;
       const message = getUserFacingError(
         error,
         "Refresh the page and try again.",
@@ -197,7 +204,7 @@ function Router() {
       );
     }
 
-    if (isAuthenticated && user) return <WorkspaceHome />;
+    if (isAuthenticated && user) return PRODUCT.profile === 'siem' ? <Redirect to="/siem/overview"/> : PRODUCT.profile === 'signatures' ? <Redirect to="/signing"/> : <WorkspaceHome />;
 
     return IS_STANDALONE ? <Login /> : <LandingPage />;
   }, [token, isLoading, isAuthenticated, user]);
@@ -205,8 +212,45 @@ function Router() {
   const routeContent = useMemo(() => (
     <Switch>
       <Route path="/home">
-        <WorkspaceHome />
+        {PRODUCT.profile === 'siem' ? <Redirect to="/siem/overview"/> : PRODUCT.profile === 'signatures' ? <Redirect to="/signing"/> : <WorkspaceHome />}
       </Route>
+      <Route path="/signing/invite"><SigningInvitation /></Route>
+      <Route path="/signing/register"><SigningRegistration /></Route>
+      <Route path="/signing/activate"><SigningActivation /></Route>
+      <Route path="/signing/verify"><SigningVerification /></Route>
+      <Route path="/signing"><SigningWorkspace /></Route>
+      <Route path="/siem"><Redirect to="/siem/overview" /></Route>
+      <Route path="/siem/overview"><SiemWorkspace view="overview" /></Route>
+      <Route path="/siem/soc"><SiemWorkspace view="soc" /></Route>
+      <Route path="/siem/events"><SiemWorkspace view="events" /></Route>
+      <Route path="/siem/fim"><SiemWorkspace view="fim" /></Route>
+      <Route path="/siem/sca"><SiemWorkspace view="sca" /></Route>
+      <Route path="/siem/mitre"><SiemWorkspace view="mitre" /></Route>
+      <Route path="/siem/alerts"><SiemWorkspace view="alerts" /></Route>
+      <Route path="/siem/incidents"><SiemWorkspace view="incidents" /></Route>
+      <Route path="/siem/endpoints"><SiemWorkspace view="endpoints" /></Route>
+      <Route path="/siem/groups"><SiemWorkspace view="groups" /></Route>
+      <Route path="/siem/vulnerabilities"><SiemWorkspace view="vulnerabilities" /></Route>
+      <Route path="/siem/reports"><SiemWorkspace view="reports" /></Route>
+      <Route path="/siem/governance"><SiemWorkspace view="governance" /></Route>
+      <Route path="/siem/rules"><SiemWorkspace view="rules" /></Route>
+      <Route path="/siem/training"><SiemWorkspace view="training" /></Route>
+      <Route path="/siem/integrations"><SiemWorkspace view="integrations" /></Route>
+      <Route path="/siem/hunting"><SiemModule module="hunting" /></Route>
+      <Route path="/siem/intelligence"><SiemModule module="intelligence" /></Route>
+      <Route path="/siem/response"><SiemModule module="response" /></Route>
+      <Route path="/siem/deployment"><SiemModule module="deployment" /></Route>
+      <Route path="/siem/compliance"><SiemModule module="compliance" /></Route>
+      <Route path="/siem/audit-evidence"><SiemModule module="audit-evidence" /></Route>
+      <Route path="/siem/incident-reports"><SiemModule module="incident-reports" /></Route>
+      <Route path="/siem/scheduled-reports"><SiemModule module="scheduled-reports" /></Route>
+      <Route path="/siem/knowledge"><SiemModule module="knowledge" /></Route>
+      <Route path="/siem/data-sources"><SiemModule module="data-sources" /></Route>
+      <Route path="/siem/notifications"><SiemModule module="notifications" /></Route>
+      <Route path="/siem/health"><SiemModule module="health" /></Route>
+      <Route path="/siem/engine"><SiemModule module="engine" /></Route>
+      <Route path="/siem/logs"><SiemWorkspace view="events" pageTitle="Log monitoring" /></Route>
+      <Route path="/siem/alert-policies"><SiemWorkspace view="rules" pageTitle="Alert policies" /></Route>
       <Route path="/documents/scan/:token">
         {(params) => <SharedDocument token={params.token} />}
       </Route>
@@ -275,6 +319,7 @@ function Router() {
       <Route path="/records/governance"><RecordsOverview governance /></Route>
       <Route path="/records/configuration"><RecordsConfiguration /></Route>
       <Route path="/records/registry"><RecordsWorkspace registry /></Route>
+      <Route path="/records/browse"><RecordsBrowse /></Route>
       <Route path="/records"><RecordsWorkspace /></Route>
       <Route path="/records/:id">{params => <RecordDetail id={params.id} />}</Route>
       <Route path="/projects/tasks">
@@ -680,6 +725,7 @@ function Router() {
           <OrganizationSettings />
         </RoleGuard>
       </Route>
+      <Route path="/platform/signatures"><DigitalSignatures /></Route>
       <Route path="/platform/audit">
         <RoleGuard allowedRoles={["superadmin", "tenant_admin"]}>
           <AuditLogsPage />

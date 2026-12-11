@@ -53,6 +53,8 @@ export function RecordFilePreview({
   comparison = false,
   linkedZoom,
   onLinkedZoomChange,
+  canEdit = false,
+  onEdited,
 }: {
   file?: File | null;
   url?: string;
@@ -63,11 +65,13 @@ export function RecordFilePreview({
   comparison?: boolean;
   linkedZoom?: number;
   onLinkedZoomChange?: (zoom: number) => void;
+  canEdit?: boolean;
+  onEdited?: () => unknown;
 }) {
   const { token } = useAuth();
   const officeVersion = !file && /\.(docx?|docm|odt|rtf|xlsx?|xlsm|ods|csv|pptx?|pptm|odp)$/i.test(name)
     ? url?.match(/\/api\/records\/documents\/(\d+)\/versions\/(\d+)\/(?:download|preview)\/$/) : null;
-  const officeAvailability = useRecords<{ viewing_available: boolean }>("onlyoffice/availability/", !!officeVersion);
+  const officeAvailability = useRecords<{ viewing_available: boolean; editing_available: boolean }>("onlyoffice/availability/", !!officeVersion);
   const officePreview = !!officeVersion && !!officeAvailability.data?.viewing_available;
   const checkingOffice = !!officeVersion && officeAvailability.isLoading;
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -85,7 +89,8 @@ export function RecordFilePreview({
   };
   const [fitMode, setFitMode] = useState<"width" | "page">("width");
   const [rotation, setRotation] = useState(0);
-  const [thumbnailPdf, setThumbnailPdf] = useState<PDFDocumentProxy | null>(null);
+  const [loadedPdf, setLoadedPdf] = useState<PDFDocumentProxy | null>(null);
+  const thumbnailPdf = showThumbnails ? loadedPdf : null;
   const [thumbnailLimit, setThumbnailLimit] = useState(30);
   const [showPages, setShowPages] = useState(true);
   useEffect(() => {
@@ -174,8 +179,8 @@ export function RecordFilePreview({
     return () => URL.revokeObjectURL(value);
   }, [data]);
   useEffect(() => {
-    setThumbnailPdf(null);
-    if (!showThumbnails || !data || data.kind !== "pdf") return;
+    setLoadedPdf(null);
+    if (!data || data.kind !== "pdf") return;
     let cancelled = false;
     let task: PDFDocumentLoadingTask | null = null;
     void (async () => {
@@ -186,27 +191,21 @@ export function RecordFilePreview({
         if (cancelled) return;
         task = pdfjs.getDocument({ data: bytes });
         const pdf = await task.promise;
-        if (!cancelled) setThumbnailPdf(pdf);
-      } catch { /* The main preview reports document errors. */ }
+        if (!cancelled) { setLoadedPdf(pdf); setPageCount(pdf.numPages); }
+      } catch (reason) {
+        if (!cancelled) setError(reason instanceof Error ? reason.message : "Preview unavailable.");
+      }
     })();
     return () => { cancelled = true; if (task) void task.destroy(); };
-  }, [data, showThumbnails]);
+  }, [data]);
   useEffect(() => {
-    if (!data || data.kind !== "pdf") return;
+    if (!loadedPdf || !data || data.kind !== "pdf") return;
     let cancelled = false;
-    let task: PDFDocumentLoadingTask | null = null;
     let render: { cancel: () => void } | null = null;
     if (canvas.current) delete canvas.current.dataset.renderedPage;
     void (async () => {
       try {
-        const pdfjs = await import("pdfjs-dist");
-        if (cancelled) return;
-        pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
-        const bytes = new Uint8Array(await data.blob.arrayBuffer());
-        if (cancelled) return;
-        task = pdfjs.getDocument({ data: bytes });
-        const pdf = await task.promise;
-        setPageCount(pdf.numPages);
+        const pdf = loadedPdf;
         const page = await pdf.getPage(Math.min(pageNumber, pdf.numPages));
         if (cancelled || !canvas.current) return;
         const original = page.getViewport({ scale: 1, rotation });
@@ -247,12 +246,11 @@ export function RecordFilePreview({
     return () => {
       cancelled = true;
       render?.cancel();
-      if (task) void task.destroy();
     };
-  }, [data, width, pageNumber, zoom, rotation, presentation, comparison, fitMode]);
+  }, [loadedPdf, data, width, pageNumber, zoom, rotation, presentation, comparison, fitMode]);
   if (checkingOffice) return <p role="status" className="p-4 text-sm">Checking Office viewer…</p>;
   if (officeVersion && officeAvailability.isError) return <div role="alert" className="p-4 space-y-2 text-sm"><p>Office viewer status could not be checked.</p><Button variant="outline" onClick={() => void officeAvailability.refetch()}>Retry Office viewer</Button></div>;
-  if (officePreview && officeVersion) return <OnlyOfficePreview documentId={Number(officeVersion[1])} version={Number(officeVersion[2])} />;
+  if (officePreview && officeVersion) return <OnlyOfficePreview documentId={Number(officeVersion[1])} version={Number(officeVersion[2])} canEdit={canEdit && !!officeAvailability.data?.editing_available} onEdited={onEdited} />;
   return (
     <DocumentSurface>
     <div className={showThumbnails && thumbnailPdf ? "records-preview-with-pages" : undefined}>

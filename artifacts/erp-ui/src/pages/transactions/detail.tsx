@@ -622,6 +622,14 @@ export default function TransactionDetail({ id }: { id: string }) {
               <Field label="Charge"
                 value={tx.charge ? <span className="font-mono font-bold text-foreground">KES {Number(tx.charge).toLocaleString()}</span> : null}
               />
+              {tx.pricing_review && <div className="rounded border bg-muted/20 p-3 my-2 text-sm space-y-1">
+                <p className="font-medium">Current charge configuration</p>
+                <p>{tx.pricing_review.source}{tx.pricing_review.source_id ? ` #${tx.pricing_review.source_id}` : ''}</p>
+                {tx.pricing_review.expected_charge_now != null && <p>Standard: KES {tx.pricing_review.standard_charge_now} · After adjustments: KES {tx.pricing_review.expected_charge_now}</p>}
+                {tx.pricing_review.matches_current_configuration === false && <p className="text-amber-700">The saved charge differs from today's configuration.</p>}
+                <p className="text-xs text-muted-foreground">This explains today's settings. This ticket has no saved pricing history; its recorded charge is shown above.</p>
+                <Link href="/weighbridge/settings?tab=discounts" className="text-primary underline">Review customer discounts</Link>
+              </div>}
               <Field label="Pay. Mode" value={tx.payment_mode || null} />
               <Field label="Pay. Status"
                 value={

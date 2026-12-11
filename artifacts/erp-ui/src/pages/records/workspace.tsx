@@ -710,7 +710,7 @@ export default function RecordsWorkspace({
                       { value: "all", label: "All statuses" }, { value: "pending", label: "Pending" },
                       { value: "overdue", label: "Overdue" }, { value: "completed", label: "Completed" },
                     ]} />
-                ) : undefined
+                ) : <Button asChild variant="outline" size="sm"><Link href="/records/browse">Browse large collections</Link></Button>
               }
               savedViews={savedViews}
               onSaveSearch={() => setSaveOpen(true)}

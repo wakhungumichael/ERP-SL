@@ -1,0 +1,54 @@
+import fs from "node:fs";
+import path from "node:path";
+import assert from "node:assert/strict";
+import { chromium } from "@playwright/test";
+
+const auth = JSON.parse(fs.readFileSync(".local/siem-live-review-auth.json", "utf8"));
+const base = process.env.SIEM_E2E_BASE_URL || "https://localhost:5177";
+if (!["localhost", "127.0.0.1"].includes(new URL(base).hostname)) throw new Error("Browser acceptance is restricted to local development.");
+const out = path.resolve("output/siem-live-review");
+fs.mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 1100 } });
+await context.addInitScript(({ token }) => localStorage.setItem("sl-erp-token", token), auth);
+const page = await context.newPage();
+const errors = [];
+page.on("pageerror", error => errors.push(error.message));
+try {
+  await page.goto(base + "/siem/events", { waitUntil: "domcontentloaded", timeout: 120000 });
+  await page.getByRole("heading", { name: "Events", exact: true }).waitFor({ timeout: 60000 });
+  await page.getByText("1 matching records", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("combobox", { name: "Security data source" }).inputValue(), "wazuh");
+  assert.equal(await page.getByText(/Fictional training records/).count(), 0);
+  await page.getByRole("combobox", { name: "Security data source" }).selectOption("simulation");
+  await page.getByText("0 matching records", { exact: true }).waitFor();
+  await page.getByRole("combobox", { name: "Security data source" }).selectOption("wazuh");
+  await page.getByText("1 matching records", { exact: true }).waitFor();
+  const pdfDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download PDF report", exact: true }).click();
+  await (await pdfDownload).saveAs(path.join(out, "imported-alert-report.pdf"));
+  const csvDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export CSV", exact: true }).click();
+  await (await csvDownload).saveAs(path.join(out, "imported-alert-events.csv"));
+  await page.screenshot({ path: path.join(out, "imported-events.png"), fullPage: true });
+  await page.getByRole("tab", { name: "Alerts", exact: true }).click();
+  await page.getByRole("button", { name: "QA Wazuh authentication observation", exact: true }).first().click();
+  await page.getByRole("button", { name: "Create incident", exact: true }).click();
+  await page.getByRole("tab", { name: "Incidents", exact: true }).click();
+  await page.getByRole("button", { name: "QA Wazuh authentication observation", exact: true }).first().click();
+  await page.getByLabel("Lifecycle stage").selectOption("triage");
+  await page.getByLabel("Investigation note (required)").fill("QA: reviewed imported endpoint evidence and recorded triage decision.");
+  await page.getByRole("button", { name: "Save investigation update", exact: true }).click();
+  await page.getByRole("cell", { name: "triage", exact: true }).first().waitFor();
+  await page.screenshot({ path: path.join(out, "imported-investigation.png"), fullPage: true });
+  await page.goto(base + "/siem/integrations", { waitUntil: "domcontentloaded" });
+  await page.getByRole("heading", { name: "Import endpoint alert logs", exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Import Wazuh alerts", exact: true }).isDisabled(), true);
+  await page.screenshot({ path: path.join(out, "manual-import-panel.png"), fullPage: true });
+  assert.deepEqual(errors, []);
+  console.log("PASS: source isolation, imported-event search, source-labelled PDF/CSV, alert-to-incident triage, and explicit import confirmation. Only synthetic QA fixtures were used; no Wazuh requests were made.");
+} catch (error) {
+  await page.screenshot({ path: path.join(out, "browser-failure.png"), fullPage: true }).catch(() => {});
+  console.log((await page.locator("body").innerText().catch(() => "Unavailable")).slice(0, 2400));
+  throw error;
+} finally { await browser.close(); }

@@ -428,7 +428,8 @@ class RecordsTests(TestCase):
         project = Project.objects.create(tenant=self.tenant, branch=self.branch, code="CONTEXT", name="Project", created_by=self.owner)
         task = ProjectTask.objects.create(tenant=self.tenant, branch=self.branch, project=project, number="CONTEXT", title="Task")
         DocumentLink.objects.create(document=document, task=task)
-        self.assertEqual(self.client.get(f"/api/records/documents/?project={project.pk}").data["count"], 1)
+        with patch("Platform_Core.platform.get_active_tenant_module_slugs", return_value={"records", "projects-tasks"}):
+            self.assertEqual(self.client.get(f"/api/records/documents/?project={project.pk}").data["count"], 1)
 
     def test_declaration_freezes_template_and_retention_policy(self):
         schedule = RetentionSchedule.objects.create(tenant=self.tenant, name="Preserve", retention_days=0, final_action="archive")

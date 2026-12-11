@@ -44,7 +44,7 @@ try {
     await inspector.getByRole("tab", { name: "Legal holds" }).click();
     await expect(inspector.getByRole("heading", { name: "Legal holds" })).toBeVisible();
     if (width === 1440) {
-      await inspector.getByRole("link", { name: "Edit metadata" }).click();
+      await inspector.getByRole("link", { name: "Edit details" }).click();
       await expect(page.getByRole("heading", { name: "Save document details" })).toBeVisible();
     } else {
       await inspector.getByRole("link", { name: "Place legal hold" }).click();

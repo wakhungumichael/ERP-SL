@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { apiErrorFromResponse } from "@/lib/api-errors";
 import { DocumentSurface } from "./document-surface";
+import { RequestSignatureButton } from "./digital-signatures";
+import { SendForSigningButton } from '@/components/signing/send-for-signing';
 
 export function PDFPreviewDialog({ title, url, token, open, onOpenChange, onDownload, downloading = false }: {
   title: string; url: string; token: string | null; open: boolean; onOpenChange: (open: boolean) => void; onDownload: () => void; downloading?: boolean;
@@ -88,7 +90,7 @@ export function PDFPreviewDialog({ title, url, token, open, onOpenChange, onDown
           <Button variant="outline" size="icon" aria-label="Zoom in" disabled={!pdf || zoom >= 3} onClick={() => setZoom(value => Math.min(3,value+.25))}><Plus className="h-4 w-4" /></Button>
           <Button variant="ghost" size="sm" disabled={!pdf} onClick={() => setZoom(1)}>Fit width</Button>
         </div>
-        <Button variant="outline" className="gap-2" disabled={downloading} onClick={onDownload}><Download className="h-4 w-4" />{downloading ? "Preparing PDF..." : "Download PDF"}</Button>
+        <div className="flex flex-wrap gap-2">{pdf && <><SendForSigningButton title={title} sourceUrl={url}/><RequestSignatureButton title={title} sourceUrl={url}/></>}<Button variant="outline" className="gap-2" disabled={downloading} onClick={onDownload}><Download className="h-4 w-4" />{downloading ? "Preparing PDF..." : "Download PDF"}</Button></div>
       </div>
       <DocumentSurface className="flex min-h-0 flex-1 flex-col" contentClassName="flex min-h-0 flex-1 flex-col">
       <div ref={viewportRef} className="min-h-0 min-w-0 flex-1 overflow-auto bg-muted/50 p-4">

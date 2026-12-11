@@ -20,12 +20,12 @@ from rest_framework.views import APIView
 from SL_Records.access import require, require_edit, visible_documents
 from SL_Records.collaborative_sessions import join_office_session, commit_office_session
 from SL_Records.models import CollaborativeOfficeSession, Document
-from SL_Records.onlyoffice_security import verified_callback, trusted_download_path
+from SL_Records.onlyoffice_security import document_server_parts, verified_callback, trusted_download_path
 from SL_Records.preview import verified_bytes
 from SL_Records.office_policy import onlyoffice_review
 from SL_Records.office_formats import EDIT_FORMATS, VIEW_FORMATS
 from SL_Records.services import ensure_mutable, event
-from .onlyoffice_views import https_origin, editing_enabled
+from .onlyoffice_views import editing_enabled
 from .views import RecordsAPIView
 
 
@@ -173,7 +173,7 @@ class OnlyOfficeSourceAPIView(APIView):
 
 def fetch_saved_file(url):
     path = trusted_download_path(url, settings.RECORDS_ONLYOFFICE_URL)
-    host, port = https_origin(settings.RECORDS_ONLYOFFICE_URL)
+    host, port, _ = document_server_parts(settings.RECORDS_ONLYOFFICE_URL)
     ca = getattr(settings, 'RECORDS_ONLYOFFICE_CA_CERT', '')
     context = ssl.create_default_context(cafile=ca) if ca else ssl.create_default_context()
     connection = http.client.HTTPSConnection(host, port=port, timeout=15, context=context)

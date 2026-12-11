@@ -244,10 +244,11 @@ export async function recordsApi<T>(
   return response.status === 204 ? (undefined as T) : response.json();
 }
 
-export function useRecords<T>(path: string, enabled = true) {
+export function useRecords<T>(path: string, enabled = true, options?: { suppressGlobalError?: boolean }) {
   const isActive = useWorkspaceTab()?.active !== false;
   const { token, user } = useAuth();
   return useQuery<T>({
+    meta: { suppressGlobalError: options?.suppressGlobalError },
     queryKey: [
       "records",
       token,

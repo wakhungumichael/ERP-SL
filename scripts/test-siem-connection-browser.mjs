@@ -1,0 +1,54 @@
+import fs from "node:fs";
+import path from "node:path";
+import assert from "node:assert/strict";
+import { chromium } from "@playwright/test";
+
+const auth = JSON.parse(fs.readFileSync(".local/siem-connection-review-auth.json", "utf8"));
+const base = "https://localhost:5175";
+const browser = await chromium.launch({channel:"chrome",headless:true});
+const context = await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1440,height:1100}});
+await context.addInitScript(({token}) => localStorage.setItem("sl-erp-token",token),auth);
+const page = await context.newPage();
+const errors=[];
+page.on("pageerror",error=>errors.push(error.message));
+try {
+  await page.goto(base+"/siem/integrations",{waitUntil:"domcontentloaded",timeout:120000});
+  await page.getByRole("heading",{name:"Connect Wazuh",exact:true}).waitFor({timeout:60000});
+  await page.getByLabel("Manager API URL",{exact:true}).fill("https://localhost:15500");
+  await page.getByLabel("Indexer API URL",{exact:true}).fill("https://localhost:19200");
+  await page.getByText("SSH tunnel certificate settings",{exact:true}).nth(0).click();
+  await page.getByText("SSH tunnel certificate settings",{exact:true}).nth(1).click();
+  await page.getByLabel("Manager TLS certificate hostname",{exact:true}).fill("localhost");
+  await page.getByLabel("Indexer TLS certificate hostname",{exact:true}).fill("wazuh.indexer");
+  await page.getByLabel("Manager service username",{exact:true}).fill("qa-inventory-reader");
+  await page.getByLabel("Indexer service username",{exact:true}).fill("qa-alert-reader");
+  await page.getByLabel("Manager password",{exact:true}).fill("qa-manager-password");
+  await page.getByLabel("Indexer password",{exact:true}).fill("qa-indexer-password");
+  await page.getByLabel("This Wazuh environment is dedicated to this organization.",{exact:true}).check();
+  await page.getByRole("button",{name:"Save connection",exact:true}).click();
+  await page.getByText("Configuration saved. Run a connection test to verify access.",{exact:true}).waitFor();
+  assert.equal(await page.getByLabel("Manager password",{exact:true}).inputValue(),"");
+  assert.equal(await page.getByLabel("Indexer password",{exact:true}).inputValue(),"");
+  assert.equal(await page.getByRole("button",{name:"Test connection",exact:true}).isDisabled(),true);
+  const response=await context.request.get(base+"/api/siem/connection/",{headers:{Authorization:`Token ${auth.token}`}});
+  assert.equal(response.status(),200);
+  const saved=await response.json();
+  assert.equal(saved.manager_password_configured,true);
+  assert.equal(saved.enabled,false);
+  assert.equal(saved.indexer_tls_server_name,"wazuh.indexer");
+  assert.equal(JSON.stringify(saved).includes("qa-manager-password"),false);
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.getByLabel("Manager API URL",{exact:true}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('input[type="url"]')?.value === "https://localhost:15500");
+  await page.getByText("SSH tunnel certificate settings",{exact:true}).nth(1).click();
+  assert.equal(await page.getByLabel("Indexer TLS certificate hostname",{exact:true}).inputValue(),"wazuh.indexer");
+  assert.equal(await page.getByLabel("Manager password",{exact:true}).inputValue(),"");
+  fs.mkdirSync("output/siem-review",{recursive:true});
+  await page.screenshot({path:path.resolve("output/siem-review/wazuh-connection-settings.png"),fullPage:true});
+  assert.deepEqual(errors,[]);
+  console.log("PASS: connection form saves/reopens tenant settings, clears password inputs, masks saved credentials, and keeps network testing disabled until explicitly authorized. No Wazuh network calls were made.");
+} catch(error) {
+  await page.screenshot({path:path.resolve("output/siem-review/wazuh-form-failure.png"),fullPage:true}).catch(()=>{});
+  console.log((await page.locator("body").innerText().catch(()=>"Unavailable")).slice(0,1600));
+  throw error;
+} finally {await browser.close();}

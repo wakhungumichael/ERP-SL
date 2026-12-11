@@ -12,7 +12,7 @@ Platform superusers have a **Products & Distribution** page at `/platform/produc
 - **Releases:** queue a named version for a client organization and deployment UUID, follow its status, download its verified ZIP, and issue a licence manually. A release snapshots its modules, policy and Git revision. UI-generated ZIPs also record the product code, version, release UUID and source revision in `PRODUCT.json`. Failed builds have no downloadable release. Updating a product definition affects future releases, not existing licences.
 - **Annual licences:** download an activation certificate, extend a licence by one calendar year, change manual/automatic renewal, or revoke it. Renewals are audited and retrying the same renewal operation does not extend it twice. Rebuilding a package for an already licensed deployment does not renew or reactivate its licence.
 
-**Current boundary:** EDRMS is the verified partial product. A selection matching the full suite uses the ERP profile. Other combinations can be configured and saved, but generation is blocked until developers provide their isolated migrations, remove unwanted dependencies and pass packaging acceptance. Selecting checkboxes does not remove coupling from application code. See [module packaging](MODULE_PRODUCT_PACKAGING.md) for that work. This feature does not claim that every arbitrary combination is currently shippable.
+**Current boundary:** EDRMS (`platform-core` + `records`) and SL SIEM (`platform-core` + `siem`) are verified standalone products. A selection matching the full suite uses the ERP profile. Other combinations can be configured and saved, but generation is blocked until developers provide their isolated migrations, remove unwanted dependencies and pass packaging acceptance. Selecting checkboxes does not remove coupling from application code. See [module packaging](MODULE_PRODUCT_PACKAGING.md) for that work. This feature does not claim that every arbitrary combination is currently shippable.
 
 ### Generate the KSB EDRMS package
 
@@ -114,6 +114,12 @@ docker compose --project-name ksb-edrms --env-file .env -f deployment/products/c
 docker compose --project-name ksb-edrms --env-file .env -f deployment/products/compose.yml logs --tail 100 backend
 ```
 
+### Standalone SL SIEM beside an existing Wazuh host
+
+The SIEM package is a separate Compose project with its own PostgreSQL, Redis and application volumes. Choose a unique project name such as `sl-siem-afa`; do not join, stop or modify the existing Wazuh Compose project. Set `SL_PRODUCT_PROFILE=siem`, a persistent `SL_DEPLOYMENT_ID`, strong application/database secrets, and the actual public HTTPS origins in `.env`. Set `HTTP_PORT=8080` only after confirming that port is available on the host. Install the matching SIEM activation settings and certificate supplied by your licence administrator; the UUID and product must match that licence.
+
+Run the same Compose commands above with `--project-name sl-siem-afa` and `HTTP_PORT=8080`. Create the first AFA organization with `--organization-code afa-1 --organization-name "AFA"` and an administrator account of your choice. Keep the Wazuh Manager and Indexer APIs private. After the SIEM app is healthy, configure its backend connection to use a private route reachable from the SIEM backend container, verify TLS and the read-only credentials, then test with a small bounded import. Do not use `localhost` for Wazuh unless the APIs actually run inside the SIEM backend container; do not expose Wazuh API ports publicly. See [Wazuh integration](WAZUH_INTEGRATION.md).
+
 Wait until the backend log shows that migrations and startup have completed. Save the downloaded activation certificate as `client.license` beside `.env`, then install it into persistent private storage:
 
 ```text
@@ -137,17 +143,17 @@ Maintain EDRMS and shared Core in this main repository. Never develop fixes only
 
 ## Export
 
-From the maintained source workspace:
+From the maintained source workspace, create the SIEM package with:
 
 ```powershell
-node scripts/package-product.mjs --profile edrms --output output/products/edrms-1
+node scripts/package-product.mjs --profile siem --output output/products/sl-siem-1
 ```
 
-This command exports the selected source, verifies its inventory, runs Django checks and fresh migrations, runs the shared exchange contract tests, type checks the exported UI and builds it with an application source boundary check. It creates the ZIP only after verification succeeds. It uses the maintainer workspace dependencies for build verification; the exported application source is resolved from the export. `PRODUCT_PYTHON` can override the maintainer Python interpreter.
+The `siem` profile contains exactly `platform-core` and `siem`. The command exports the selected source, verifies its inventory, runs Django checks and fresh migrations, runs the SIEM contract and integration tests, type checks the exported UI and builds it with an application source boundary check. It creates the ZIP only after verification succeeds. It uses the maintainer workspace dependencies for build verification; the exported application source is resolved from the export. `PRODUCT_PYTHON` can override the maintainer Python interpreter.
 
-For separate steps, use `node scripts/export-product.mjs --profile edrms --output output/products/edrms-1`, then `node scripts/verify-product.mjs output/products/edrms-1`. These steps leave an unpacked source directory. The packaging command also creates `output/products/edrms-1.zip` from the verified inventory.
+For EDRMS, use `--profile edrms` and a distinct output directory. For separate SIEM steps, use `node scripts/export-product.mjs --profile siem --output output/products/sl-siem-1`, then `node scripts/verify-product.mjs output/products/sl-siem-1`. These steps leave an unpacked source directory. The packaging command also creates `output/products/sl-siem-1.zip` from the verified inventory.
 
-The destination must be a new directory under `output/products`. Existing releases are never overwritten. The separate exporter supports `--dry-run` to validate source selection without writing files. EDRMS is the first isolated product verified through this workflow. The `erp` profile retains the complete suite and its existing migration family. Defining another manifest does not make its dependencies and migrations production ready; add and validate the integration boundaries before enabling it for distribution.
+The destination must be a new directory under `output/products`. Existing releases are never overwritten. The separate exporter supports `--dry-run` to validate source selection without writing files. Use a clean, reviewed source revision for client releases. This local command does not create a release entry or issue a licence. The `erp` profile retains the complete suite and its existing migration family.
 
 ## Configure a new installation
 

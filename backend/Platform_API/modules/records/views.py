@@ -4,7 +4,7 @@ import csv
 from pathlib import Path
 
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, OuterRef, Q, Subquery
 from django.http import FileResponse, HttpResponse
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.shortcuts import get_object_or_404
@@ -23,9 +23,9 @@ from Platform_Core.audit import log_business_event
 from Platform_Core.platform import get_active_tenant_module_slugs
 from SL_Records.experience import readiness, requirements
 from SL_Records.metadata import lineage
-from SL_Records.classification import ClassificationGraph
+from SL_Records.classification import ClassificationGraph, classification_locations
 from SL_Records import models as m
-from SL_Records.access import can_edit, is_admin, require, require_edit, visible_documents
+from SL_Records.access import can_edit, filter_event_document_references, filter_work_links, is_admin, require, require_edit, visible_documents
 from SL_Records.metadata import effective_class, template, validate_metadata
 from SL_Records.services import add_version, ensure_mutable, event, next_reference, set_retention, validate_registration
 from .serializers import (ClassificationSerializer, DataClassSerializer, DescriptorSerializer, DocumentSerializer,
@@ -180,17 +180,33 @@ def filter_documents(qs, params, user=None):
                 qs = qs.filter(classification_id__in=selected)
             else:
                 qs = qs.filter(**{key: value})
-    for key in ("project", "task", "milestone", "issue"):
-        if value := params.get(key):
-            from SL_ERP.product import includes_app
+    work_filters = {key: params.get(key) for key in ("project", "task", "milestone", "issue") if params.get(key)}
+    if work_filters:
+        from types import SimpleNamespace
+        from SL_ERP.product import includes_app
+        from .experience_views import choice_queryset
+        if user is None:
+            raise PermissionDenied("A user context is required for work-item filters.")
+        for key, value in work_filters.items():
             if not includes_app("SL_Ticketing" if key == "issue" else "SL_Projects"):
                 raise ValidationError({key: "This local integration is not installed. Use external references."})
             if not str(value).isdigit():
                 raise ValidationError({key: "Choose a numeric ID."})
-            if key == "project":
-                qs = qs.filter(Q(links__project_id=value) | Q(links__task__project_id=value) | Q(links__milestone__project_id=value))
-            else:
-                qs = qs.filter(**{f"links__{key}_id": value})
+        request = SimpleNamespace(user=user)
+        tenant = tenant_or_403(user)
+        scopes = {kind: choice_queryset(request, tenant, kind) for kind in ("project", "task", "milestone", "issue")
+                  if includes_app("SL_Ticketing" if kind == "issue" else "SL_Projects")}
+        # A missing or inaccessible selection has the same empty result. The
+        # linked row must also pass all of its target scopes, as in detail.
+        if any(not scopes[key].filter(pk=value).exists() for key, value in work_filters.items()):
+            return qs.none()
+        links = m.DocumentLink.objects.all()
+        for kind in ("project", "task", "milestone", "issue"):
+            field = f"{kind}_id"
+            links = links.filter(Q(**{f"{field}__isnull": True}) | Q(**{f"{field}__in": scopes[kind].values("pk")})) if kind in scopes else links.filter(**{f"{field}__isnull": True})
+        for key, value in work_filters.items():
+            matching = links.filter(Q(project_id=value) | Q(task__project_id=value) | Q(milestone__project_id=value)) if key == "project" else links.filter(**{f"{key}_id": value})
+            qs = qs.filter(pk__in=matching.values("document_id"))
     if value := params.get("q"):
         from SL_Records.search import full_text_filter
         fallback = Q(reference__icontains=value) | Q(title__icontains=value) | Q(subject__icontains=value) | Q(description__icontains=value) | Q(keywords__icontains=value) | Q(metadata__icontains=value) | Q(versions__number=models_current_version(), versions__extracted_text__icontains=value)
@@ -242,16 +258,16 @@ class DocumentsAPIView(RecordsAPIView):
             raise ValidationError({"ordering": "Choose a supported document sort order."})
         if ordering == "relevance":
             ordering = "records_relevance" if "records_relevance" in qs.query.annotations else "-created_at"
-        from django.db.models import OuterRef, Subquery
         current_file = m.DocumentVersion.objects.filter(document_id=OuterRef("pk"), number=OuterRef("current_version"))
-        qs = qs.annotate(current_file_name=Subquery(current_file.values("original_name")[:1])).order_by(ordering, "pk")
+        holds = m.LegalHold.objects.filter(document_id=OuterRef("pk"), released_at__isnull=True)
+        qs = qs.annotate(current_file_name=Subquery(current_file.values("original_name")[:1]), has_active_legal_hold=Exists(holds)).order_by(ordering, "pk")
         facets = {field: list(qs.order_by().values(field).annotate(count=Count("pk", distinct=True))) for field in ("department", "record_status", "confidentiality", "data_class")}
         paginator = PageNumberPagination()
         paginator.page_size = 25
         paginator.page_size_query_param = "page_size"
         paginator.max_page_size = 100
-        page = paginator.paginate_queryset(qs.select_related("classification", "data_class", "owner", "registry"), request)
-        response = paginator.get_paginated_response(DocumentSerializer(page, many=True).data)
+        page = paginator.paginate_queryset(qs.select_related("classification", "data_class", "owner", "registry").prefetch_related("related_documents"), request)
+        response = paginator.get_paginated_response(DocumentSerializer(page, many=True, context=self.context()).data)
         if request.query_params.get("governance") == "holds":
             holds = m.LegalHold.objects.filter(document_id__in=[item.pk for item in page], released_at__isnull=True).order_by("-placed_at", "-pk")
             by_document = {}
@@ -296,7 +312,60 @@ class DocumentsAPIView(RecordsAPIView):
         if upload := request.FILES.get("file"):
             add_version(document, upload, request.user, reason="Initial capture", capture_settings=profile_snapshot(profile) if profile else None)
             document.refresh_from_db()
-        return Response(DocumentSerializer(document).data, status=201)
+        return Response(DocumentSerializer(document, context=self.context()).data, status=201)
+
+
+class DocumentBrowseAPIView(RecordsAPIView):
+    """Forward-only keyset browsing, avoiding full counts and deep offsets.
+
+    Each cursor is bound to the tenant, user and exact filters. Visibility is
+    re-evaluated on every request, including after a permission is revoked.
+    """
+    def get(self, request):
+        import hashlib
+        from django.core import signing
+        from django.utils.dateparse import parse_datetime
+
+        require(request.user, "view_document")
+        allowed = {"q", "governance", "mine", "assigned_to_me", "review_due", "registry", "completed",
+                   "department", "document_type", "record_status", "workflow_status", "confidentiality", "data_class",
+                   "classification", "include_descendants", "project", "task", "milestone", "issue", "date_from",
+                   "date_to", "date_basis", "direction", "pending", "overdue", "cursor", "page_size"}
+        if any(key not in allowed and not key.startswith("metadata.") for key in request.query_params):
+            raise ValidationError("Unsupported browse filter.")
+        if any(len(request.query_params.getlist(key)) != 1 for key in request.query_params):
+            raise ValidationError("Specify each browse filter only once.")
+        try:
+            size = int(request.query_params.get("page_size", "25"))
+        except ValueError:
+            raise ValidationError({"page_size": "Choose a number from 1 to 100."}) from None
+        if not 1 <= size <= 100:
+            raise ValidationError({"page_size": "Choose a number from 1 to 100."})
+        filters = sorted((key, request.query_params[key]) for key in request.query_params if key not in {"cursor", "page_size"})
+        fingerprint = hashlib.sha256(json.dumps(filters, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+        qs = filter_documents(visible_documents(request.user), request.query_params, request.user)
+        if token := request.query_params.get("cursor"):
+            try:
+                payload = signing.loads(token, salt="records-browse-v1", max_age=24 * 60 * 60)
+                position = parse_datetime(payload["created_at"])
+                pk = int(payload["id"])
+                if payload["tenant"] != self.tenant.pk or payload["user"] != request.user.pk or payload["filters"] != fingerprint or not position or not timezone.is_aware(position) or pk < 1:
+                    raise ValueError("Invalid cursor")
+            except (signing.BadSignature, KeyError, ValueError, TypeError, OverflowError):
+                raise ValidationError({"cursor": "This browse position is invalid or expired. Start again."}) from None
+            qs = qs.filter(Q(created_at__lt=position) | Q(created_at=position, pk__lt=pk))
+        current_file = m.DocumentVersion.objects.filter(document_id=OuterRef("pk"), number=OuterRef("current_version"))
+        holds = m.LegalHold.objects.filter(document_id=OuterRef("pk"), released_at__isnull=True)
+        qs = qs.annotate(current_file_name=Subquery(current_file.values("original_name")[:1]), has_active_legal_hold=Exists(holds))
+        rows = list(qs.select_related("classification", "data_class", "owner", "registry").prefetch_related("related_documents").order_by("-created_at", "-pk")[:size + 1])
+        has_more = len(rows) > size
+        page = rows[:size]
+        cursor = signing.dumps({"tenant": self.tenant.pk, "user": request.user.pk, "filters": fingerprint,
+                                "created_at": page[-1].created_at.isoformat(), "id": page[-1].pk}, salt="records-browse-v1", compress=True) if has_more else None
+        response = Response({"results": DocumentSerializer(page, many=True, context=self.context()).data,
+                             "next_cursor": cursor, "has_more": has_more})
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class GovernanceHistoryAPIView(RecordsAPIView):
@@ -320,19 +389,117 @@ class GovernanceHistoryAPIView(RecordsAPIView):
         ])
 
 
+class DocumentVersionMetadataAPIView(RecordsAPIView):
+    def get(self, request, pk, number):
+        require(request.user, "view_document")
+        document = self.document(pk)
+        version = get_object_or_404(document.versions.select_related("document", "uploaded_by"), number=number)
+        response = Response(VersionSerializer(version, context=self.context()).data)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class DocumentHistoryBrowseAPIView(RecordsAPIView):
+    """Permission-checked keyset pages for potentially long document histories."""
+
+    def get(self, request, pk, kind):
+        from django.core import signing
+        from django.utils.dateparse import parse_datetime
+
+        require(request.user, "view_document")
+        document = self.document(pk)
+        if kind not in {"versions", "events"}:
+            raise ValidationError({"kind": "Choose versions or events."})
+        if any(key not in {"cursor", "page_size"} or len(request.query_params.getlist(key)) != 1 for key in request.query_params):
+            raise ValidationError("Unsupported or repeated history parameter.")
+        try:
+            size = int(request.query_params.get("page_size", "25"))
+        except ValueError:
+            raise ValidationError({"page_size": "Choose a number from 1 to 100."}) from None
+        if not 1 <= size <= 100:
+            raise ValidationError({"page_size": "Choose a number from 1 to 100."})
+
+        position = None
+        if token := request.query_params.get("cursor"):
+            try:
+                position = signing.loads(token, salt="records-history-v1", max_age=24 * 60 * 60)
+                if (position["tenant"] != self.tenant.pk or position["user"] != request.user.pk
+                        or position["document"] != document.pk or position["kind"] != kind):
+                    raise ValueError("Wrong cursor scope")
+                number = int(position["number"])
+                if number < 1:
+                    raise ValueError("Invalid position")
+                if kind == "events":
+                    timestamp = parse_datetime(position["created_at"])
+                    if not timestamp or not timezone.is_aware(timestamp):
+                        raise ValueError("Invalid timestamp")
+            except (signing.BadSignature, KeyError, ValueError, TypeError, OverflowError):
+                raise ValidationError({"cursor": "This history position is invalid or expired. Start again."}) from None
+
+        if kind == "versions":
+            qs = document.versions.select_related("document", "uploaded_by").order_by("-number")
+            if position:
+                qs = qs.filter(number__lt=number)
+            rows = list(qs[:size + 1])
+            page = rows[:size]
+            result = VersionSerializer(page, many=True, context=self.context()).data
+        else:
+            qs = document.events.order_by("-created_at", "-id")
+            if position:
+                qs = qs.filter(Q(created_at__lt=timestamp) | Q(created_at=timestamp, pk__lt=number))
+            rows = list(qs.values("id", "action", "reason", "snapshot", "actor__username", "created_at")[:size + 1])
+            filter_event_document_references(rows, request.user)
+            page = rows[:size]
+            result = page
+
+        has_more = len(rows) > size
+        next_cursor = None
+        if has_more:
+            last = page[-1]
+            payload = {"tenant": self.tenant.pk, "user": request.user.pk, "document": document.pk, "kind": kind}
+            if kind == "versions":
+                payload["number"] = last.number
+            else:
+                payload.update(number=last["id"], created_at=last["created_at"].isoformat())
+            next_cursor = signing.dumps(payload, salt="records-history-v1", compress=True)
+        response_data = {"results": result, "has_more": has_more, "next_cursor": next_cursor}
+        if kind == "events":
+            # The first older event is needed to describe the last visible
+            # event's change accurately, including at a page boundary.
+            response_data["previous_snapshot"] = rows[size]["snapshot"] if has_more else None
+        response = Response(response_data)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
 class DocumentAPIView(RecordsAPIView):
     def get(self, request, pk):
         document = self.document(pk)
-        data = dict(DocumentSerializer(document).data)
+        summary = request.query_params.get("summary") == "true"
+        data = dict(DocumentSerializer(document, context={**self.context(), "records_summary": summary}).data)
+        # Summary serialization omits the full related-document ID list; the
+        # inspector uses the bounded, permission-filtered labels below.
         data["template"] = template(effective_class(document))
         if document.declared_at:
             declaration = document.events.filter(action="declare").first()
             if declaration:
                 data["template"] = declaration.snapshot.get("template", data["template"])
-        data["versions"] = VersionSerializer(document.versions.select_related("document", "uploaded_by"), many=True).data
-        data["events"] = list(document.events.values("id", "action", "reason", "snapshot", "actor__username", "created_at"))
-        data["holds"] = list(document.legal_holds.values())
-        data["links"] = list(document.links.values())
+        versions = document.versions.select_related("document", "uploaded_by")
+        events = document.events
+        if summary:
+            # The inspector needs the current file and a short approval trail;
+            # full version and activity history remain on the document page.
+            versions = versions.order_by("-number")[:5]
+            events = events.filter(action__startswith="workflow_")[:5]
+        elif request.query_params.get("exclude_events") == "true":
+            events = events.none()
+        if not summary and request.query_params.get("recent_versions") == "true":
+            versions = versions.order_by("-number")[:2]
+        data["versions"] = VersionSerializer(versions, many=True).data
+        data["events"] = filter_event_document_references(list(events.values("id", "action", "reason", "snapshot", "actor__username", "created_at")), request.user)
+        holds = document.legal_holds.order_by("-placed_at", "-pk")
+        data["holds"] = list((holds[:5] if summary else holds).values())
+        data["links"] = [] if summary else filter_work_links(list(document.links.values()), request.user)
         from .experience_views import choice_queryset, choice_label
         from SL_ERP.product import includes_app
         data["local_integrations"] = {"projects": includes_app("SL_Projects"), "ticketing": includes_app("SL_Ticketing")}
@@ -342,13 +509,13 @@ class DocumentAPIView(RecordsAPIView):
             labels = {obj.pk: choice_label(kind, obj) for obj in choice_queryset(request, self.tenant, kind).filter(pk__in=[row.get(f"{kind}_id") for row in data["links"]])}
             for row in data["links"]:
                 row[f"{kind}_label"] = labels.get(row.get(f"{kind}_id"), "Unavailable work item")
-        data["access"] = list(document.access_grants.values("id", "user_id", "user__username", "can_edit")) if can_edit(request.user, document) or is_admin(request.user) else []
+        data["access"] = list(document.access_grants.values("id", "user_id", "user__username", "can_edit")) if not summary and (can_edit(request.user, document) or is_admin(request.user)) else []
         data["registry"] = RegistrySerializer(document.registry, context=self.context()).data if hasattr(document, "registry") else None
         data["can_edit"] = can_edit(request.user, document)
         data["standard_requirements"] = requirements(effective_class(document))
         data["readiness"] = readiness(document, request.user)
         data["classification_path"] = [{"id": n.pk, "name": n.name, "code": n.code} for n in lineage(document.classification)]
-        data["classification_locations"] = ClassificationGraph(self.tenant).locations(document.classification_id) if document.classification_id else []
+        data["classification_locations"] = classification_locations(self.tenant, document.classification_id) if document.classification_id else []
         data["access_summary"] = {
             "owner": document.owner.get_full_name() or document.owner.username,
             "custodian": (document.custodian.get_full_name() or document.custodian.username) if document.custodian else None,
@@ -358,8 +525,9 @@ class DocumentAPIView(RecordsAPIView):
         }
         from Platform_Core.models import WorkflowInboxItem
         from Platform_API.modules.platform.views import _workflow_actor_can_view
-        data["review_id"] = next((item.pk for item in WorkflowInboxItem.objects.filter(tenant=self.tenant, module_slug="records", entity_id=document.pk, status__in=["pending", "deferred"]).order_by("-pk") if _workflow_actor_can_view(item, request.user)), None)
-        data["related_document_labels"] = list(visible_documents(request.user).filter(pk__in=document.related_documents.values("pk")).values("id", "reference", "title"))
+        data["review_id"] = next((item.pk for item in WorkflowInboxItem.objects.filter(tenant=self.tenant, module_slug="records", entity_type="document", entity_id=document.pk, status__in=["pending", "deferred"]).order_by("-pk") if _workflow_actor_can_view(item, request.user)), None)
+        related = visible_documents(request.user).filter(pk__in=document.related_documents.values("pk")).order_by("-pk").values("id", "reference", "title")
+        data["related_document_labels"] = list(related[:5] if summary else related)
         data["parent_label"] = next(iter(visible_documents(request.user).filter(pk=document.parent_id).values("id", "reference", "title")), None)
         return Response(data)
 
@@ -383,7 +551,7 @@ class DocumentAPIView(RecordsAPIView):
         document.workflow_status, document.workflow_stage = "draft", ""
         document.save(update_fields=["workflow_status", "workflow_stage", "updated_at"])
         event(document, request.user, "reclassified" if changed_classification else "metadata_changed", reason)
-        return Response(DocumentSerializer(document).data)
+        return Response(DocumentSerializer(document, context=self.context()).data)
 
 
 class VersionsAPIView(RecordsAPIView):
@@ -504,7 +672,13 @@ class DocumentActionAPIView(RecordsAPIView):
             require_edit(request.user, document)
             if document.record_status == "disposed":
                 raise ValidationError("Disposed records cannot be indexed.")
-            document.versions.filter(Q(extraction_status__in=["failed", "partial"]) | Q(number=document.current_version)).update(extraction_status="pending")
+            if "version" in request.data:
+                number = serializers.IntegerField(min_value=1).run_validation(request.data["version"])
+                version = get_object_or_404(document.versions, number=number)
+                document.versions.filter(pk=version.pk).update(extraction_status="pending")
+                details["version"] = number
+            else:
+                document.versions.filter(Q(extraction_status__in=["failed", "partial"]) | Q(number=document.current_version)).update(extraction_status="pending")
         elif action == "register":
             require(request.user, "register_document")
             if document.record_status != "draft":
@@ -589,7 +763,7 @@ class DocumentActionAPIView(RecordsAPIView):
             raise ValidationError("Unknown document action.")
         document.save()
         event(document, request.user, action, reason, details=details)
-        return Response(DocumentSerializer(document).data)
+        return Response(DocumentSerializer(document, context=self.context()).data)
 
 
 class RegistryAPIView(RecordsAPIView):
@@ -685,7 +859,10 @@ class LinksAPIView(RecordsAPIView):
         document = self.document(pk, lock=True)
         require_edit(request.user, document)
         ensure_mutable(document)
-        get_object_or_404(document.links, pk=link_id).delete()
+        link = get_object_or_404(document.links, pk=link_id)
+        if not filter_work_links(list(document.links.filter(pk=link.pk).values()), request.user):
+            raise PermissionDenied("You cannot remove a link to work outside your access scope.")
+        link.delete()
         event(document, request.user, "unlinked", "Removed a project association; repository versions retained.")
         return Response(status=204)
 

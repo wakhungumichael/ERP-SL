@@ -29,3 +29,16 @@ class OnlyOfficeSecurityTests(SimpleTestCase):
                       'https://office.test:8443\\@evil.test/file']:
             with self.assertRaises(ValidationError):
                 trusted_download_path(value, origin)
+
+    def test_download_is_limited_to_the_configured_proxy_path(self):
+        origin = 'https://erp.example.test/onlyoffice'
+        self.assertEqual(trusted_download_path('https://erp.example.test/onlyoffice/cache/file?token=x', origin),
+                         '/onlyoffice/cache/file?token=x')
+        for value in ('https://erp.example.test/api/records/', 'https://erp.example.test/onlyoffice-other/file',
+                      'https://erp.example.test/onlyoffice/%2e%2e/api/records/',
+                      'https://erp.example.test/onlyoffice/cache%2ffile',
+                      'https://other.test/onlyoffice/cache/file'):
+            with self.subTest(value=value), self.assertRaises(ValidationError):
+                trusted_download_path(value, origin)
+        with self.assertRaises(ValidationError):
+            trusted_download_path('https://erp.example.test/onlyoffice/cache/file', 'https://erp.example.test/../onlyoffice')

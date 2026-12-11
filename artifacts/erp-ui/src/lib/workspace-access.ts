@@ -23,6 +23,8 @@ const SUPERADMIN_ONLY: AppRole[] = ['superadmin'];
 const TENANT_ADMIN_ONLY: AppRole[] = ['tenant_admin'];
 
 const ROUTE_ACCESS_RULES: RouteAccessRule[] = [
+  { pathPrefix: '/siem', modules: ['siem'] },
+  { pathPrefix: '/signing', roles: ERP_USERS },
   { pathPrefix: '/workspace/operations/dashboard', roles: ERP_USERS },
   { pathPrefix: '/dashboard', roles: ERP_USERS },
 
@@ -67,6 +69,7 @@ const ROUTE_ACCESS_RULES: RouteAccessRule[] = [
 
   { pathPrefix: '/reports/dashboard', modules: ['reporting'], roles: REPORT_USERS },
   { pathPrefix: '/workflows/approvals', roles: ERP_USERS },
+  { pathPrefix: '/platform/signatures', roles: ERP_USERS },
 
   { pathPrefix: '/projects', modules: ['projects-tasks'], roles: ERP_USERS },
   { pathPrefix: '/records', modules: ['records'], roles: ERP_USERS },

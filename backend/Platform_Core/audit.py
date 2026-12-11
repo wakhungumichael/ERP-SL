@@ -18,6 +18,7 @@ _state = local()
 _registered = False
 _auth_registered = False
 _SKIPPED_MODEL_LABELS = {
+    "Platform_Core.DigitalSignatureRequest",
     "Platform_Core.AuditEventLog",
     "Platform_Core.AuditAccessLog",
     # Document content and protected snapshots belong in the document-scoped
@@ -125,6 +126,10 @@ def _resolve_request_tenant_for_user(request, user):
 def _should_track_model(model):
     opts = model._meta
     if opts.abstract or opts.proxy or opts.auto_created:
+        return False
+    # The signing engine maintains its own hash-linked, document-scoped events.
+    # Avoid duplicating document content and signatory contact details globally.
+    if opts.app_label == "SL_Signatures" and opts.model_name not in {"provider", "package"}:
         return False
     if opts.label in _SKIPPED_MODEL_LABELS:
         return False
@@ -486,7 +491,7 @@ def _make_m2m_handler(field_name):
                 object_pk=str(instance.pk),
                 changes=_json_ready(changes),
                 previous_values={},
-                current_values={field_name: related_ids},
+                current_values=_json_ready({field_name: related_ids}),
                 status="success",
                 note=message,
                 metadata=_json_ready({**_request_metadata(), "relation_field": field_name}),
