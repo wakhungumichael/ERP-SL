@@ -80,6 +80,22 @@ services:
       redis:
         condition: service_started
 
+  siem-sync:
+    extends:
+      service: backend
+    command: ["python", "-u", "backend/manage.py", "siem_wazuh_worker"]
+    depends_on:
+      backend:
+        condition: service_started
+
+  siem-reports:
+    extends:
+      service: backend
+    command: ["python", "-u", "backend/manage.py", "siem_report_worker"]
+    depends_on:
+      backend:
+        condition: service_started
+
   frontend:
     build:
       context: .
