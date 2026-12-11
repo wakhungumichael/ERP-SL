@@ -83,3 +83,5 @@ webencodings==0.6.1
 xhtml2pdf==0.2.16
 yarl==1.25.1
 gunicorn==26.0.0
+redis==8.0.1
+whitenoise==6.12.0
