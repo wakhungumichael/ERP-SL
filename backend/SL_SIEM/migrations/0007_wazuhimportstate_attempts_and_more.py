@@ -7,7 +7,6 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('Platform_Core', '0085_digital_signatures_menu'),
         ('SL_SIEM', '0006_wazuhconnection_deployment_type_and_more'),
     ]
 

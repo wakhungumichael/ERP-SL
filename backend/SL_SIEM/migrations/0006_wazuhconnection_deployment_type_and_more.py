@@ -15,7 +15,6 @@ def preserve_import_identity_namespaces(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('Platform_Core', '0085_digital_signatures_menu'),
         ('SL_SIEM', '0005_wazuh_alert_import'),
     ]
 
